@@ -41,7 +41,7 @@ Keep it under 150 lines. A plan nobody reads is not a plan.
 
 Run `/analyze` on your own plan, passing the plan path. It runs forked and read-only by construction, so the context that just wrote the plan is not the one judging it — which also means anything you decided in this conversation but did not write down will not be seen. Fix what it blocks — **change the plan, never the constitution**. Then present a summary (≤10 lines: goal, ordered requirements, the three biggest risks, what is out of scope) and **wait for an explicit go-ahead**. Do not start implementing, do not create branches, do not scaffold files.
 
-The go-ahead is not a chat message — a human writes `Approved-by: <name> · <date>` into the plan file. `guard-plan-approval` blocks writes to code until that line exists as ordinary text, outside comments and code blocks, with a value that does not start with `<`, so an unapproved plan cannot quietly become an implementation.
+The go-ahead is not a chat message — a human writes `Approved-by: <name> · <date>` into the plan file. `guard-plan-approval` blocks writes to code until that line exists on its own, outside comments and code blocks, signed with a name and not a placeholder, so an unapproved plan cannot quietly become an implementation.
 
 ## Definition of done for this skill
 

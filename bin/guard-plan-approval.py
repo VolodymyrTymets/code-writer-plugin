@@ -22,9 +22,12 @@ from lib.util import (read_payload, project_dir, rel_from_root, is_code_file, cu
 
 # `[^\S\n]*` on purpose: `\s*` matches newlines, so an empty `Approved-by:` line would have
 # swallowed the blank line and read the NEXT line as the signature. An empty signature is not approval, and
-# neither is a `<placeholder>`. Four spaces make a line a code block, so at most three may lead it. It is
-# searched in the plan's ordinary text only: an example in a comment or a code block is not a signature (I13).
-APPROVAL = re.compile(r'^ {0,3}Approved-by:[^\S\n]*[^\s<]', re.M | re.I)
+# neither is a placeholder: the value starts with a letter or `@`, and is none of the words people park there. Four
+# spaces make a line a code block, so at most three may lead it. It is searched in the plan's ordinary text only: an
+# example in a comment or a code block is not a signature (I13).
+APPROVAL = re.compile(r'^ {0,3}Approved-by:[^\S\n]*'
+                      r'(?!(?:tbd|todo|pending|not|none|n/a|awaiting|waiting|unsigned|name|your)\b)(?:@|[^\W\d_])',
+                      re.M | re.I)
 
 p = read_payload()
 root = project_dir(p)
@@ -59,7 +62,7 @@ def find_plan():
         for name in ('plan.md', 'PLAN.md'):
             f = os.path.join(d, hit, name)
             if os.path.exists(f):
-                with open(f, encoding='utf-8') as fh:
+                with open(f, encoding='utf-8', errors='replace') as fh:    # a crash would let the write through
                     return {'path': f'{base}/{hit}/{name}', 'text': fh.read()}
     return None
 
@@ -73,7 +76,7 @@ if APPROVAL.search(prose(plan['text'])):
 block(
     'B4',
     f'the plan for {ticket} is not approved yet, so "{rel}" must not be written.\n'
-    f'Plan: {plan["path"]} - no signed "Approved-by:" line outside comments and code blocks.',
+    f'Plan: {plan["path"]} - no line of its own starting "Approved-by:" and signed with a name, outside comments and code blocks.',
     'present the plan (scope, requirements, risks) and get a human decision. When they approve, add the '
     'signature to the plan itself:\n  Approved-by: <name> · <YYYY-MM-DD>\n'
     'Documentation, the spec and the plan can be written meanwhile. A deliberate exception is written the '

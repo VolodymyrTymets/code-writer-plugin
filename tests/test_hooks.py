@@ -1813,7 +1813,35 @@ def approval_decision(text):
 def test_a_signature_that_is_not_ordinary_text_is_not_approval(body):
     r = approval_decision('# APK-142 - plan\n\n' + body)
     assert r.code == 2 and 'B4' in r.err, body
-    assert 'outside comments and code blocks' in r.err
+    assert 'outside comments and code blocks' in r.err and 'line of its own' in r.err
+
+
+# An empty line gets filled with something: none of these is a person.
+@pytest.mark.parametrize('value', [
+    'TBD', 'tbd - ask Ada', 'pending', 'Pending human review', 'not yet', 'none', 'N/A', 'awaiting sign-off',
+    'waiting for review', 'unsigned', 'name', 'your name here', '_pending_', '________', '[name] · [YYYY-MM-DD]',
+    '{{NAME}}', '(awaiting)', '—', '-', '""', '~', '???',
+])
+def test_a_placeholder_is_not_approval(value):
+    assert approval_decision(f'# APK-142 - plan\n\nApproved-by: {value}\n').code == 2, value
+
+
+@pytest.mark.parametrize('value', ['Ada', 'Ада · 2026-11-30', '@ada', 'Noel', 'Nameera', 'spike, no review - APK-142'])
+def test_a_name_or_a_written_exception_is_approval(value):
+    assert approval_decision(f'# APK-142 - plan\n\nApproved-by: {value}\n').code == 0, value
+
+
+def test_a_line_that_starts_with_a_triple_backtick_span_hides_no_signature():
+    assert approval_decision('# APK-142 - plan\n\n```make test``` runs it.\n\nApproved-by: Ada\n').code == 0
+
+
+# A hook that crashes does not block, so an unreadable plan must not crash it.
+@pytest.mark.parametrize('content', ['Approved-by:\nauthor: Jos\u00e9\n'.encode('latin-1'),
+                                     'Approved-by: Ada\n'.encode('utf-16')], ids=['latin-1', 'utf-16'])
+def test_a_plan_that_is_not_utf8_blocks_when_unsigned_instead_of_crashing(content):
+    plan_file().write_bytes(content)
+    r = run_plan('guard-plan-approval.py', {'tool_name': 'Write', 'tool_input': {'file_path': 'src/a.py'}})
+    assert r.code == 2, r.err
 
 
 @pytest.mark.parametrize('body', [

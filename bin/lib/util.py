@@ -55,8 +55,9 @@ def folders_below(root: str):
 
 # ---------- reading Markdown as a reader sees it ----------
 
-# a fence closes on a run of its own character at least as long as the opening one
-FENCED = re.compile(r'^[ \t]*(`{3,}|~{3,}).*?(?:^[ \t]*\1[`~]*[ \t]*$|\Z)', re.M | re.S)
+# a fence closes on a run of its own character at least as long as the opening one. A backtick fence has no backtick
+# after it on its line: that is a code span at the start of a sentence
+FENCED = re.compile(r'^[ \t]*(`{3,}(?=[^`\n]*$)|~{3,}).*?(?:^[ \t]*\1[`~]*[ \t]*$|\Z)', re.M | re.S)
 # within one line: a stray backtick must not hide what follows it
 CODE_SPAN = re.compile(r'(`+)(?:(?!\1)[^\n])+?\1')
 _COMMENT = re.compile(r'<!--.*?(?:-->|\Z)', re.S)
