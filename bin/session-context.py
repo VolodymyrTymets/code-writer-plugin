@@ -8,7 +8,8 @@ import os
 import re
 import sys
 
-from lib.util import read_payload, project_dir, git, current_branch, is_protected_branch, command_map
+from lib.util import (read_payload, project_dir, folders_below, git, current_branch, is_protected_branch,
+                      command_map)
 
 p = read_payload()
 root = project_dir(p)
@@ -27,17 +28,27 @@ ticket = re.search(r'([A-Z][A-Z0-9]+-\d+)', branch or '', re.I)
 if ticket:
     out.append(f'- ticket in branch name: {ticket.group(1).upper()}')
 
-# every runtime version the repo pins at its root: a repo with two ecosystems has two
-for f in ['.tool-versions', '.nvmrc', '.python-version', '.ruby-version', '.node-version', 'runtime.txt', '.sdkmanrc']:
-    path = os.path.join(root, f)
-    if os.path.exists(path):
-        try:
-            with open(path, encoding='utf-8') as fh:
-                v = ' / '.join(fh.read().strip().split('\n')[:2])
-        except (OSError, ValueError):   # one bad file must not cost the whole briefing
-            out.append(f'- ⚠️ `{f}` cannot be read - check the runtime version it should pin')
-            continue
-        out.append(f'- runtime pinned by `{f}`: {v} — if your local version differs, stop and report')
+# every runtime version the repo pins, at the root and in the folders that hold its apps. The folders below are read
+# only in a repository or a set-up project: a session started in a home folder must not scan other people's work
+PIN_FILES = ['.tool-versions', '.nvmrc', '.python-version', '.ruby-version', '.node-version', 'runtime.txt', '.sdkmanrc']
+MAX_PINS = 8    # the briefing has a line budget, and a large tree can pin in every package
+top = os.path.realpath(root)
+project = any(os.path.exists(os.path.join(top, f)) for f in ('.git', 'CLAUDE.md'))
+pins = [path for d in [top, *(folders_below(root) if project else ())] for path in (os.path.join(d, f) for f in PIN_FILES)
+        if os.path.exists(path)]
+for path in pins[:MAX_PINS]:
+    name = os.path.relpath(path, top).replace(os.sep, '/')
+    try:
+        with open(path, encoding='utf-8') as fh:
+            v = ' / '.join(fh.read().strip().split('\n')[:2])
+    except (OSError, ValueError):   # one bad file must not cost the whole briefing
+        out.append(f'- ⚠️ `{name}` cannot be read - check the runtime version it should pin')
+        continue
+    # a pin below the root binds the work in its folder only: two folders may pin different versions
+    when = f' when you work in `{os.path.dirname(name)}/`' if '/' in name else ''
+    out.append(f'- runtime pinned by `{name}`: {v} — if your local version differs{when}, stop and report')
+if len(pins) > MAX_PINS:
+    out.append(f'- and {len(pins) - MAX_PINS} more runtime pin files below the root')
 
 # Claude Code reads project MCP wiring from `.mcp.json` at the repo root only.
 # `.claude/.mcp.json` is silently ignored, so report it as broken instead of reading it.

@@ -8,7 +8,8 @@ import json
 import os
 import re
 
-from lib.util import read_payload, project_dir, segments, only_mentions, without_messages, block, ask, allow
+from lib.util import (read_payload, project_dir, folders_below, segments, only_mentions, without_messages, block, ask,
+                      allow)
 
 p = read_payload()
 if p.get('tool_name') != 'Bash':
@@ -37,22 +38,6 @@ def folders(start):
         if d == top:
             return
         d = os.path.dirname(d)
-
-
-def below():
-    """The folders up to two levels under the project root, skipping dependency and hidden ones."""
-    level = [os.path.realpath(root)]
-    for _ in range(2):
-        found = []
-        for d in level:
-            try:
-                with os.scandir(d) as entries:
-                    found += [e.path for e in entries if e.is_dir(follow_symlinks=False)
-                              and not e.name.startswith('.') and e.name not in ('node_modules', 'venv', 'env')]
-            except OSError:
-                pass
-        level = sorted(found)
-        yield from level
 
 
 def enter(cwd, path):
@@ -90,7 +75,7 @@ def python_managers(start):
     if not chain or any(evidence[0] for _, evidence in chain):
         return {}
     out = {}
-    for d in below():
+    for d in folders_below(root):
         _, strong, weak = python_evidence(d)
         if strong or weak:
             out.setdefault(strong or weak, d)
@@ -172,7 +157,7 @@ def node_project(start):
     if found or not chain:
         return found, {}
     out = {}
-    for d in below():
+    for d in folders_below(root):
         here, managers = node_evidence(d)
         found = found or here
         for m in sorted(managers):

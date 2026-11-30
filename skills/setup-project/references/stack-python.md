@@ -41,7 +41,7 @@ Fill the core placeholders for a Python repo:
 | `{{CMD_TEST}}`, `{{CMD_TEST_AFFECTED}}` | `python -m pytest -q`, and the file-scoped form |
 | `{{CMD_BUILD}}`, `{{CMD_E2E}}` | usually `none` |
 
-There are no typecheck or format placeholders. If the repo already runs mypy or pyright, or a formatter check, add a `| typecheck | `mypy .` |` or `| format | `ruff format --check .` |` row by hand and it becomes a B1 gate; otherwise leave it out. (The opt-in `format-changed` hook does not read the map: it formats an edited file only when the repo declares a `[format]` section.)
+There are no typecheck or format placeholders. If the repo already runs mypy or pyright, or a formatter check, add a `| typecheck | `mypy .` |` or `| format | `ruff format --check .` |` row by hand and it becomes a B1 gate; otherwise leave it out. In a repo with two stacks the row carries this stack's label (`typecheck (py)`), as step 4.5 of `/setup` says. (The opt-in `format-changed` hook does not read the map: it formats an edited file only when the repo declares a `[format]` section.)
 
 Run each command once. If the lint command reports a backlog of existing findings, record the count in the command-map cell — fixing it is its own PR (rule C1).
 

@@ -37,7 +37,7 @@ Append `rules/stack-typescript/CLAUDE.stack-section.md` to `CLAUDE.md` after the
 | `{{CMD_LINT}}` | the declared `lint` script. Static analysis only |
 | `{{CMD_TEST}}`, `{{CMD_TEST_AFFECTED}}` | the declared test script, and the file-scoped form of the runner |
 
-A type check is a `| typecheck | ... |` row in the command map and a B1 gate. Run each command once. Record the count of existing findings in the cell when lint has a backlog (rule C1).
+A type check is a `| typecheck | ... |` row in the command map and a B1 gate (`typecheck (ts)` in a repo with two stacks, step 4.5 of `/setup`). Run each command once. Record the count of existing findings in the cell when lint has a backlog (rule C1).
 
 In a repo with two stacks, also put this line under the command map. It tells the definition-of-done gate which
 edited files need this stack's rows; narrow the globs where the layout allows (`apps/web/**/*.{ts,tsx}`):
@@ -64,7 +64,7 @@ Add this stack's install, lint and test commands to `allow` and `ask` in `.claud
 - [ ] Package manager, runtime version, compiler, linter and test runner detected and confirmed
 - [ ] The three TypeScript rule files installed (merged with any the repo already had)
 - [ ] Framework files installed only for the frameworks the repo lists, `paths:` narrowed in a monorepo
-- [ ] Stack section appended; `typecheck` row added if the repo type-checks; `CLAUDE.md` still under 200 lines
+- [ ] Stack section appended; `typecheck` row added if the repo type-checks (`typecheck (ts)` with two stacks); `CLAUDE.md` still under 200 lines
 - [ ] `protected-paths.typescript.md` and `destructive-commands.typescript.txt` installed, with this repo's real entries
 - [ ] This stack's `permissions-deny.json` entries are in `permissions.deny`
 - [ ] Every command in the map verified to run (or marked `none`)

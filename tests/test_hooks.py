@@ -827,6 +827,78 @@ def test_files_of_both_stacks_require_every_row_and_a_shared_plain_row_is_listed
         'unit tests  →  make test-py', 'unit tests (ts)  →  make test-ts']
 
 
+# a check only one stack has carries its label, as /setup writes it (I12)
+ONE_STACK_CHECKS = TWO_STACKS.replace('| typecheck |', '| typecheck (ts) |') + '| format (py) | `make fmt-py` |\n'
+
+
+@pytest.mark.parametrize('file, commands, missing', [
+    ('a.py', PY_CHECKS + ['make fmt-py'], []),
+    ('a.py', PY_CHECKS, ['format (py)  →  make fmt-py']),
+    ('a.tsx', TS_CHECKS, []),
+    ('a.tsx', TS_CHECKS[1:], ['typecheck (ts)  →  make types-ts']),
+])
+def test_a_check_only_one_stack_has_is_asked_of_that_stack_alone(tmp_path, file, commands, missing):
+    assert gate(tmp_path, [file], commands, ONE_STACK_CHECKS + GATE_PATHS) == missing
+
+
+# No plain row stands behind a labelled-only check, so a file named like that stack's files is held to it even
+# outside the folders its `Gate paths` line names.
+NARROWED = ONE_STACK_CHECKS + """
+Gate paths (py): `api/**/*.py` `api/**/pyproject.toml`
+Gate paths (ts): `client/**/*.{ts,tsx}` `client/**/package.json`
+"""
+
+
+def one_stack_checks_asked(tmp_path, files, command_map_text=NARROWED):
+    return [line.split('  →')[0] for line in gate(tmp_path, files, [], command_map_text)
+            if line.startswith(('typecheck', 'format'))]
+
+
+@pytest.mark.parametrize('files, asked', [
+    (['client/a.ts'], ['typecheck (ts)']),
+    (['shared/x.ts'], ['typecheck (ts)']),
+    (['package.json'], ['typecheck (ts)']),
+    (['api/a.py', 'shared/x.ts'], ['typecheck (ts)', 'format (py)']),
+    (['tools/x.py'], ['format (py)']),
+    # a file named like no stack's files adds none, so a client stylesheet never asks for the other stack's check
+    (['client/a.ts', 'client/App.css'], ['typecheck (ts)']),
+    (['api/a.py', 'compose.yaml'], ['format (py)']),
+    (['Makefile'], []),
+], ids=['inside', 'shared', 'root-manifest', 'with-python', 'python-outside', 'stylesheet', 'yaml', 'makefile'])
+def test_a_labelled_only_check_follows_its_stacks_files_outside_the_gate_paths(tmp_path, files, asked):
+    assert one_stack_checks_asked(tmp_path, files) == asked
+
+
+@pytest.mark.parametrize('file, asked', [
+    ('vite.config.ts', []),             # excluded by name
+    ('legacy/old.ts', []),              # excluded by folder
+    ('shared/x.ts', ['typecheck (ts)']),  # a folder exception excludes only its folder
+], ids=['by-name', 'by-folder', 'elsewhere'])
+def test_a_gate_paths_exception_also_holds_outside_the_folders(tmp_path, file, asked):
+    text = NARROWED.replace('`client/**/package.json`', '`!**/*.config.ts` `!legacy/**/*.ts`')
+    assert one_stack_checks_asked(tmp_path, [file], text) == asked
+
+
+def test_running_the_labelled_row_clears_a_demand_from_outside_the_folders(tmp_path):
+    asked = gate(tmp_path, ['shared/x.ts'], ['make types-ts'], NARROWED)
+    assert not [line for line in asked if line.startswith('typecheck')]
+
+
+def test_a_check_with_a_plain_row_takes_nothing_from_outside_the_folders(tmp_path):
+    asked = gate(tmp_path, ['shared/x.ts'], [], NARROWED)
+    assert 'lint  →  make lint-py' in asked and 'lint (ts)  →  make lint-ts' not in asked
+
+
+def test_a_glob_that_names_no_file_pattern_claims_nothing_outside_its_folder(tmp_path):
+    text = ONE_STACK_CHECKS + '\nGate paths (py): `api/**`\nGate paths (ts): `client/**`\n'
+    assert one_stack_checks_asked(tmp_path, ['shared/x.ts'], text) == []
+
+
+def test_without_gate_paths_a_labelled_check_with_no_plain_row_is_never_asked_for(tmp_path):
+    asked = gate(tmp_path, ['a.py', 'a.tsx'], [], ONE_STACK_CHECKS)
+    assert asked and not [line for line in asked if line.startswith(('typecheck', 'format'))]
+
+
 @pytest.mark.parametrize('file, commands', [('web/package.json', TS_CHECKS), ('a.py', PY_CHECKS + ['make types-ts'])])
 def test_the_untouched_stacks_rows_are_not_demanded(tmp_path, file, commands):
     assert gate(tmp_path, [file], commands) == []
@@ -1195,6 +1267,61 @@ def test_the_briefing_shows_every_runtime_pin_the_repo_has_and_stays_short(tmp_p
     assert shown == pins
     assert all(f'v{n}.1' in r.out for n in range(len(pins)))
     assert len(r.out.split('\n')) <= 31, 'briefing must stay under 30 lines'
+
+
+def pins_shown(repo, set_up=True):
+    if set_up:
+        (repo / 'CLAUDE.md').touch()
+    r = run_in(repo, 'session-context.py', {'hook_event_name': 'SessionStart', 'source': 'startup'})
+    assert r.code == 0, r.err
+    assert len(r.out.split('\n')) <= 31, r.out
+    return [line.split('`')[1] for line in r.out.splitlines() if line.startswith('- runtime pinned by ')], r.out
+
+
+def put_pin(repo, name, text='1\n'):
+    (repo / name).parent.mkdir(parents=True, exist_ok=True)
+    (repo / name).write_text(text)
+
+
+def test_the_briefing_shows_pins_kept_in_app_folders_root_first_then_level_by_level(tmp_path):
+    for name in ['client/.nvmrc', 'api/.python-version', 'api/web/.nvmrc', '.tool-versions']:
+        put_pin(tmp_path, name)
+    assert pins_shown(tmp_path)[0] == ['.tool-versions', 'api/.python-version', 'client/.nvmrc', 'api/web/.nvmrc']
+
+
+def test_the_briefing_ignores_pins_in_dependency_hidden_and_deeper_folders(tmp_path):
+    for name in ['node_modules/a/.nvmrc', 'api/venv/.python-version', 'env/.nvmrc', '.cache/.nvmrc', 'a/b/c/.nvmrc']:
+        put_pin(tmp_path, name)
+    assert pins_shown(tmp_path)[0] == []
+
+
+def test_a_folder_that_is_no_project_is_not_scanned_below_its_root(tmp_path):
+    put_pin(tmp_path, '.nvmrc')
+    put_pin(tmp_path, 'someone-else/.nvmrc')
+    assert pins_shown(tmp_path, set_up=False)[0] == ['.nvmrc']
+
+
+def test_only_a_root_pin_binds_the_whole_session(tmp_path):
+    put_pin(tmp_path, '.nvmrc', '20\n')
+    put_pin(tmp_path, 'legacy/.nvmrc', '16\n')
+    lines = [l for l in pins_shown(tmp_path)[1].splitlines() if l.startswith('- runtime pinned by ')]
+    assert 'differs, stop' in lines[0] and 'work in' not in lines[0]
+    assert 'differs when you work in `legacy/`, stop' in lines[1]
+
+
+def test_many_pins_are_cut_off_and_counted(tmp_path):
+    for n in range(12):
+        put_pin(tmp_path, f'apps/a{n:02}/.nvmrc')
+    shown, out = pins_shown(tmp_path)
+    assert shown == [f'apps/a{n:02}/.nvmrc' for n in range(8)]
+    assert '- and 4 more runtime pin files' in out and '- workflow:' in out
+
+
+def test_an_unreadable_pin_in_an_app_folder_is_reported_by_its_path(tmp_path):
+    (tmp_path / 'client' / '.nvmrc').mkdir(parents=True)
+    put_pin(tmp_path, 'api/.python-version', '3.12\n')
+    shown, out = pins_shown(tmp_path)
+    assert shown == ['api/.python-version'] and '`client/.nvmrc` cannot be read' in out
 
 
 @pytest.mark.parametrize('break_it', [
