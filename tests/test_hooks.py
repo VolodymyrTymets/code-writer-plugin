@@ -1136,6 +1136,23 @@ def test_session_context_reports_the_branch_and_the_repo_commands_and_stays_shor
     assert len(r.out.split('\n')) <= 31, 'briefing must stay under 30 lines'
 
 
+PIN_FILES = ['.tool-versions', '.nvmrc', '.python-version', '.ruby-version', '.node-version', 'runtime.txt',
+             '.sdkmanrc']
+
+
+@pytest.mark.parametrize('pins', [[], ['.nvmrc'], ['.nvmrc', '.python-version'], PIN_FILES],
+                         ids=['none', 'one', 'two-stacks', 'all'])
+def test_the_briefing_shows_every_runtime_pin_the_repo_has_and_stays_short(tmp_path, pins):
+    for n, name in enumerate(pins):
+        (tmp_path / name).write_text(f'v{n}.1\n')
+    r = run_in(tmp_path, 'session-context.py', {'hook_event_name': 'SessionStart', 'source': 'startup'})
+    assert r.code == 0
+    shown = [l.split('`')[1] for l in r.out.splitlines() if l.startswith('- runtime pinned by ')]
+    assert shown == pins
+    assert all(f'v{n}.1' in r.out for n in range(len(pins)))
+    assert len(r.out.split('\n')) <= 31, 'briefing must stay under 30 lines'
+
+
 def test_the_briefing_names_only_commands_this_plugin_ships():
     # it once advertised /review (a built-in) and /pr (does not exist) in every session
     branch('feat/APK-11-cmds')
