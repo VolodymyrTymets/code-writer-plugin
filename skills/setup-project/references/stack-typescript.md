@@ -40,7 +40,7 @@ Append `rules/stack-typescript/CLAUDE.stack-section.md` to `CLAUDE.md` after the
 A type check is a `| typecheck | ... |` row in the command map and a B1 gate (`typecheck (ts)` in a repo with two stacks, step 4.5 of `/setup`). Run each command once. Record the count of existing findings in the cell when lint has a backlog (rule C1).
 
 In a repo with two stacks, also put this line under the command map. It tells the definition-of-done gate which
-edited files need this stack's rows; narrow the globs where the layout allows (`apps/web/**/*.{ts,tsx}`), unless this stack has a check only it has (step 4.5 of `/setup`):
+edited files need this stack's rows; narrow the globs where the layout allows (`apps/web/**/*.{ts,tsx}`):
 
 ```text
 Gate paths (ts): `**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}` `**/package.json` `**/tsconfig*.json`

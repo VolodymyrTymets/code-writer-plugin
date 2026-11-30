@@ -841,14 +841,37 @@ def test_a_check_only_one_stack_has_is_asked_of_that_stack_alone(tmp_path, file,
     assert gate(tmp_path, [file], commands, ONE_STACK_CHECKS + GATE_PATHS) == missing
 
 
-# The limit /setup is told about: no plain row stands behind a labelled-only one.
-def test_narrowed_gate_paths_skip_a_labelled_only_check_for_a_file_outside_them(tmp_path):
-    narrowed = ONE_STACK_CHECKS + GATE_PATHS.replace('`**/*.{ts,tsx}`', '`client/**/*.{ts,tsx}`')
-    inside, outside = tmp_path / 'inside', tmp_path / 'outside'
-    inside.mkdir()
-    outside.mkdir()
-    assert 'typecheck (ts)  →  make types-ts' in gate(inside, ['client/a.ts'], [], narrowed)
-    assert not [l for l in gate(outside, ['shared/x.ts'], [], narrowed) if l.startswith('typecheck')]
+# No plain row stands behind a labelled-only check, so a file named like that stack's files is held to it even
+# outside the folders its `Gate paths` line names.
+NARROWED = ONE_STACK_CHECKS + """
+Gate paths (py): `api/**/*.py` `api/**/pyproject.toml`
+Gate paths (ts): `client/**/*.{ts,tsx}` `client/**/package.json`
+"""
+
+
+def one_stack_checks_asked(tmp_path, files, command_map_text=NARROWED):
+    return [line.split('  →')[0] for line in gate(tmp_path, files, [], command_map_text)
+            if line.startswith(('typecheck', 'format'))]
+
+
+@pytest.mark.parametrize('files, asked', [
+    (['client/a.ts'], ['typecheck (ts)']),
+    (['shared/x.ts'], ['typecheck (ts)']),
+    (['package.json'], ['typecheck (ts)']),
+    (['api/a.py', 'shared/x.ts'], ['typecheck (ts)', 'format (py)']),
+    (['tools/x.py'], ['format (py)']),
+    # a file named like no stack's files adds none, so a client stylesheet never asks for the other stack's check
+    (['client/a.ts', 'client/App.css'], ['typecheck (ts)']),
+    (['api/a.py', 'compose.yaml'], ['format (py)']),
+    (['Makefile'], []),
+], ids=['inside', 'shared', 'root-manifest', 'with-python', 'python-outside', 'stylesheet', 'yaml', 'makefile'])
+def test_a_labelled_only_check_follows_its_stacks_files_outside_the_gate_paths(tmp_path, files, asked):
+    assert one_stack_checks_asked(tmp_path, files) == asked
+
+
+def test_a_glob_that_names_no_file_pattern_claims_nothing_outside_its_folder(tmp_path):
+    text = ONE_STACK_CHECKS + '\nGate paths (py): `api/**`\nGate paths (ts): `client/**`\n'
+    assert one_stack_checks_asked(tmp_path, ['shared/x.ts'], text) == []
 
 
 def test_without_gate_paths_a_labelled_check_with_no_plain_row_is_never_asked_for(tmp_path):

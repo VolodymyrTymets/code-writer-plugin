@@ -208,12 +208,12 @@ names each one still to run:
 
 - a row `<task> (label)` belongs to the label with the same name; a stack with no row of its own is held to the plain row;
 - a check only one stack has carries its label too (`typecheck (ts)`), so the other stack is not asked for it. No plain row
-  stands behind it: a file outside that label's `Gate paths` globs, or no such line, and it is never asked for. Do not
-  narrow that stack's globs;
+  stands behind it, so it also covers a file outside the label's folders that is named like its files (`shared/x.ts`
+  for `client/**/*.{ts,tsx}`). Without that label's `Gate paths` line such a row is never asked for;
 - run the command as the map writes it. A form that drops one of its words, or a command not in the map, counts for no row;
 - an `e2e` run does not stand in for a test row that is split by stack;
 - a failed command that is not in the map but reads as a check (`npm run test:watch`) retires every row of that kind;
-- a file that matches no line (a CI file, a `Makefile`) adds no demand;
+- a file that matches no line (a CI file, a `Makefile`) adds no demand, apart from the case above;
 - without `Gate paths` lines, **running either row satisfies the gate**. A repo set up earlier gets the lines by
   re-running `/setup`.
 

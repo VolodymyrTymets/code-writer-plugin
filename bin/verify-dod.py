@@ -3,6 +3,7 @@
 
 Names no tool: every command it suggests comes from the command map in CLAUDE.md.
 """
+import os
 import re
 import sys
 
@@ -28,13 +29,23 @@ def pick(*keys):
 
 paths = gate_paths(root)
 touched = [label for label, globs in paths.items() if any(matches_any(f, globs) for f in s['codeEdits'])]
+outside = [os.path.basename(f) for f in s['codeEdits'] if not any(matches_any(f, g) for g in paths.values())]
 ran = s.get('rows') or {}
+
+
+def claimed_by_name(label):
+    """Is a file outside every label's folders named like this label's files? `app/**/*.x` names `*.x`; a glob
+    ending in `*` or `**` names no file.
+    """
+    names = [g.rsplit('/', 1)[-1] for g in paths[label]]
+    return any(matches_any(f, [n for n in names if n.strip('*')]) for f in outside)
 
 
 def per_label(keys):
     """The rows still to run when the map splits this kind of check by label, one for each label whose files
     were edited. A label with no row of its own is covered by the plain row. None when the map does not split
-    the kind, or no labelled file was edited: the kind as a whole is then what counts.
+    the kind, or no labelled file was edited: the kind as a whole is then what counts. A kind with no plain row has
+    nothing to fall back on, so there a label's row is also required for its files outside the named folders.
     """
     labelled = {}
     for key in keys:
@@ -42,11 +53,14 @@ def per_label(keys):
             m = re.fullmatch(r'(.*?)\s*\(([^()]+)\)', task)
             if m and m.group(1) == key and m.group(2) in paths:
                 labelled.setdefault(m.group(2), []).append(task)
-    if not labelled or not touched:
+    if not labelled:
         return None
     plain = [k for k in keys if cmd.get(k)]
+    strays = [] if plain else [label for label in labelled if label not in touched and claimed_by_name(label)]
+    if not touched and not strays:
+        return None
     need = []
-    for label in touched:
+    for label in touched + strays:
         tasks = labelled.get(label) or plain
         if tasks and not any(t in ran for t in tasks) and tasks[0] not in need:
             need.append(tasks[0])
