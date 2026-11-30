@@ -33,9 +33,9 @@
 ```markdown
 # <TICKET> — implementation plan
 
-<!-- A human writes this line to approve. Until it is here, guard-plan-approval blocks writes to code.
-     A deliberate exception is written the same way, with its reason:
-     Approved-by: spike, no review — <TICKET> -->
+<!-- A human signs the line below to approve. Until then guard-plan-approval blocks writes to code.
+     A deliberate exception is signed on that line too, with its reason in place of a name. Only a line
+     outside comments and code blocks counts. -->
 Approved-by:
 
 Pattern followed: `<path/to/precedent>` (<why it is the right precedent>)
