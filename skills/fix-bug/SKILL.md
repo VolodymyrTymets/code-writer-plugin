@@ -29,7 +29,7 @@ State the cause in one sentence before you write the fix. If you cannot, you hav
 
 ## 3. Minimal fix
 
-- Fix the cause, not the symptom. A `try/catch` around a `TypeError` is not a fix.
+- Fix the cause, not the symptom. Swallowing the error is not a fix.
 - Smallest change that makes the failing test pass. No refactor riding along (rule C1) — file it separately.
 - If the correct fix is out of scope, stop and report (rule B4). Do not paper over it.
 

@@ -830,15 +830,28 @@ STACK_TERMS = re.compile(
     r'prettier|tsconfig|rspec|gradlew|xcodebuild)\b|\.(tsx?|jsx?|py|rb|kt|swift|php)\b', re.I)
 # Words that are also ordinary English or a bare product name: only the capitalised spelling counts.
 STACK_TERMS_CASED = re.compile(r'\b(Python|TypeScript|JavaScript|Node\.js|React|Django|Flask)\b')
+# Prose only (core rules and workflow skills). The core hooks list runtime pin files and comment on their own
+# source, so these words do not fail them. `.only` and `// WHY` take no leading `\b`: it cannot match there.
+PROSE_TERMS = re.compile(
+    r'\b(python|typescript|javascript|venv|virtualenv|pyproject|node_modules|tsc|nestjs|biome)\b|\.only\b|// WHY', re.I)
 
 
-def scan(path) -> list:
+def scan(path, prose=False) -> list:
+    patterns = [STACK_TERMS, STACK_TERMS_CASED] + ([PROSE_TERMS] if prose else [])
     out = []
     for i, line in enumerate(read(path).split('\n'), 1):
-        m = STACK_TERMS.search(line) or STACK_TERMS_CASED.search(line)
+        m = next(filter(None, (p.search(line) for p in patterns)), None)
         if m:
             out.append(f'stack term "{m.group(0)}" at ./{rel(path)}:{i}')
     return out
+
+
+@pytest.mark.parametrize('line', ['for example `testing-python.md`', 'skipped or `.only` tests', 'a `// WHY:` comment'])
+def test_the_prose_scan_reports_one_languages_words_that_the_hook_scan_allows(tmp_path, line):
+    f = tmp_path / 'a.md'
+    f.write_text(f'{line}\nRun the lint command and leave a `WHY:` comment.\n', encoding='utf-8')
+    assert scan(f) == []
+    assert [m.rsplit(':', 1)[1] for m in scan(f, prose=True)] == ['1']
 
 
 def test_core_hooks_name_no_tooling():
@@ -849,9 +862,9 @@ def test_core_hooks_name_no_tooling():
 
 def test_core_rules_and_workflow_skills_stay_stack_neutral():
     warns = [f'{msg} - rules/core is the stack-agnostic layer'
-             for r in sorted(os.listdir(ROOT / 'rules' / 'core')) for msg in scan(ROOT / 'rules' / 'core' / r)]
+             for r in sorted(os.listdir(ROOT / 'rules' / 'core')) for msg in scan(ROOT / 'rules' / 'core' / r, prose=True)]
     # setup-project is exempt: installing the stack layer is its job, so it names the stack on purpose.
     for d in (d for d in CORE_SKILLS if d in SKILL_DIRS and d != 'setup-project'):
         for f in (f for f in walk(ROOT / 'skills' / d) if f.suffix == '.md'):
-            warns.extend(f'{msg} - workflow skills should stay stack-neutral' for msg in scan(f))
+            warns.extend(f'{msg} - workflow skills should stay stack-neutral' for msg in scan(f, prose=True))
     report([], warns)
