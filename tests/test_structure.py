@@ -602,6 +602,21 @@ def test_write_gates_are_wired_for_every_way_of_writing():
     report(fails)
 
 
+# ---------------- MCP: the servers /setup copies must be installable ----------------
+# The base config once started Serena with `npx serena-mcp`, a package that does not exist on npm, so every
+# new setup got a server that never connected. The suite runs offline, so this pins the published package.
+# The version matters as much: Serena 2.x exposes `serena_repl`, which takes Python code instead of a path,
+# so a write through it passes the C3 and B4 guards. Raise the pin only after the guards can judge that.
+
+
+def test_the_base_mcp_config_starts_serena_from_its_published_package():
+    serena = json.loads(read(ROOT / 'mcp' / 'base.json'))['mcpServers']['serena']
+    assert [serena['command'], *serena['args']] == [
+        'uvx', '-p', '3.13', '--from', 'serena-agent==1.7.0', 'serena', 'start-mcp-server',
+        '--context', 'claude-code', '--project-from-cwd',
+    ], 'Serena is the PyPI package `serena-agent` (no npm package exists), pinned below 2.0'
+
+
 # ---------------- permissions: the deny list has to live in the project ----------------
 # A plugin's own settings.json applies only `agent` and `subagentStatusLine`. Claude Code reads every other
 # key and silently discards it, so a permissions block shipped from here protects nothing and says nothing

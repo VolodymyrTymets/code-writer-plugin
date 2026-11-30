@@ -3,6 +3,16 @@
 Problems seen when installing or running `code-writer`, with the fix for each. Back to the
 [README](README.md).
 
+## The Serena MCP server does not connect
+
+Check `/mcp`, then:
+
+- **`uvx` not found.** Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and restart Claude Code.
+- **Timed out on the first start.** `uvx` is still downloading Serena and its Python. Reconnect from `/mcp`, or start
+  Claude Code once with a longer limit: `MCP_TIMEOUT=120000 claude`.
+- **`.mcp.json` still says `serena-mcp`.** That npm package does not exist. Replace the `serena` entry with the one in
+  the plugin's [`mcp/base.json`](mcp/base.json). Keep its version pin (see [Requirements](README.md#requirements)).
+
 ## `marketplace add` fails with "SSH authentication failed" or "Repository not found"
 
 ### Symptom
