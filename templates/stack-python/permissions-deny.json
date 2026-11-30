@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(twine upload:*)",
+      "Bash(uv publish:*)",
+      "Bash(poetry publish:*)"
+    ]
+  }
+}

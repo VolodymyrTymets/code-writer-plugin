@@ -54,10 +54,11 @@ Copy each only if it is not already there, and never append to `protected-paths.
 
 - `rules/stack-typescript/protected-paths.md` to `.claude/rules/protected-paths.typescript.md`, plus this repo's own generated output under its headings.
 - `templates/stack-typescript/destructive-commands.ts.txt` to `.claude/rules/destructive-commands.typescript.txt`, plus anything this repo can do irreversibly (a seed script that wipes data, a store or registry upload).
+- Merge the `permissions.deny` entries of `templates/stack-typescript/permissions-deny.json` into `.claude/settings.json`: add only entries not already there and remove none. If a later run drops this stack, list these entries for the human and leave them in place.
 
 ## Step 5 — Settings and verification
 
-Add this stack's install, lint and test commands to `allow` and `ask` in `.claude/settings.json`. Do not touch `permissions.deny`. `grep -r '{{' CLAUDE.md .claude/` returns nothing. Run every command in the map.
+Add this stack's install, lint and test commands to `allow` and `ask` in `.claude/settings.json`. Change no deny rule here: this stack's are merged in step 4. `grep -r '{{' CLAUDE.md .claude/` returns nothing. Run every command in the map.
 
 ## Definition of done (folded into setup-project's own list)
 - [ ] Package manager, runtime version, compiler, linter and test runner detected and confirmed
@@ -65,11 +66,12 @@ Add this stack's install, lint and test commands to `allow` and `ask` in `.claud
 - [ ] Framework files installed only for the frameworks the repo lists, `paths:` narrowed in a monorepo
 - [ ] Stack section appended; `typecheck` row added if the repo type-checks; `CLAUDE.md` still under 200 lines
 - [ ] `protected-paths.typescript.md` and `destructive-commands.typescript.txt` installed, with this repo's real entries
+- [ ] This stack's `permissions-deny.json` entries are in `permissions.deny`
 - [ ] Every command in the map verified to run (or marked `none`)
 
 ## Export manifest
 
-Exactly these files are copied for `typescript`, each once. `.claude/rules/` gets the rule files and the two guard files under their installed names (step 4), `CLAUDE.md` gets the section.
+Exactly these files are copied for `typescript`, each once. `.claude/rules/` gets the rule files and the two guard files under their installed names (step 4), `.claude/settings.json` gets the deny entries (step 4), `CLAUDE.md` gets the section.
 
 - `rules/stack-typescript/ts-tooling.md`
 - `rules/stack-typescript/ts-core.md`
@@ -77,6 +79,7 @@ Exactly these files are copied for `typescript`, each once. `.claude/rules/` get
 - `rules/stack-typescript/CLAUDE.stack-section.md`
 - `rules/stack-typescript/protected-paths.md`
 - `templates/stack-typescript/destructive-commands.ts.txt`
+- `templates/stack-typescript/permissions-deny.json`
 
 ## Optional files
 

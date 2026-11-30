@@ -488,11 +488,12 @@ def core_rules(skill: str) -> list:
 
 def stack_rules(reference: str) -> list:
     """A reference's manifest under installed names: renamed where a "`source` to `target`" bullet says so.
-    A `CLAUDE.*` file is appended to CLAUDE.md, so it is no rules file.
+    A `CLAUDE.*` file is appended to CLAUDE.md and `permissions-deny.json` is merged into settings.json, so neither
+    is a rules file.
     """
     renamed = dict(re.findall(r'^- `([^`]+)` to `\.claude/rules/([^`]+)`', reference, re.M))
     return [renamed.get(f, f.rsplit('/', 1)[1]) for f in manifest_of(reference)
-            if not f.rsplit('/', 1)[1].startswith('CLAUDE.')]
+            if not f.rsplit('/', 1)[1].startswith('CLAUDE.') and f.rsplit('/', 1)[1] != 'permissions-deny.json']
 
 
 def installed_rules(stacks, references=None) -> list:
@@ -832,6 +833,32 @@ def test_the_project_settings_template_denies_what_no_other_layer_blocks():
         fails.append('setup-project never names permissions.deny - the plugin cannot ship permissions, '
                      'so a block no skill writes does not reach any repo')
     report(fails)
+
+
+# Publishing a package is language knowledge, so each stack ships its own rules and /setup merges them in.
+STACK_DENY = {
+    'python': ['twine upload', 'uv publish', 'poetry publish'],
+    'typescript': ['npm publish', 'pnpm publish', 'yarn publish', 'yarn npm publish', 'bun publish'],
+}
+
+
+def test_every_known_stack_has_publish_deny_rules():
+    assert sorted(STACK_DENY) == known_stacks()
+
+
+@pytest.mark.parametrize('stack', sorted(STACK_DENY))
+def test_each_stack_ships_its_publish_deny_rules_and_setup_merges_them(stack):
+    source = f'templates/stack-{stack}/permissions-deny.json'
+    assert json.loads(read(ROOT / source)) == {'permissions': {'deny': [f'Bash({c}:*)' for c in STACK_DENY[stack]]}}
+    assert source in export_manifest(stack)
+    merge = [l for l in reference_text(stack).split('\n') if l.startswith('- Merge ') and f'`{source}`' in l]
+    assert len(merge) == 1, f'references/stack-{stack}.md has no "- Merge ... `{source}` ..." instruction'
+    for phrase in ('`.claude/settings.json`', 'only entries not already there', 'remove none', 'leave them in place'):
+        assert phrase in merge[0], phrase
+
+
+def test_the_core_deny_list_names_no_package_publish_command():
+    assert [d for d in DENY if re.search(r'publish|upload', d)] == []
 
 
 # ---------------- protected paths: monorepo reach (rule C3) ----------------
