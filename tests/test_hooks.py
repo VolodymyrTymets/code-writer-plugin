@@ -360,6 +360,25 @@ def test_guard_destructive_blocks_publish_deploy_submit_as_a_command_not_as_a_fi
 
 
 @pytest.mark.parametrize('command', [
+    'pnpm --filter @a/b publish', 'npm --workspace pkg publish', 'npm -w pkg publish --access public',
+    'yarn workspace @a/b npm publish', 'uv --directory api publish', 'poetry -C api publish', 'pnpm -r publish',
+    'CI=true pnpm --filter x publish', 'sometool --config a.toml --verbose publish',
+])
+def test_options_before_the_verb_do_not_hide_a_publish(command):
+    r = run('guard-destructive.py', bash(command))
+    assert r.code == 2 and 'C4' in r.err, command
+
+
+@pytest.mark.parametrize('command', [
+    'pnpm --filter x publish --dry-run', 'npm --workspace publish-tools test', 'gh pr list --search publish',
+    'make test TARGET=publish', 'rg --type md publish', 'CI=true grep -e x publish',
+    'pnpm run build -- --publish never', 'cat docs/publish',
+])
+def test_a_publish_that_is_not_the_verb_stays_allowed(command):
+    assert run('guard-destructive.py', bash(command)).code == 0, command
+
+
+@pytest.mark.parametrize('command', [
     'echo helm push chart.tgz', 'echo "run helm push by hand"', "grep -rn 'helm push' docs/",
     'rg "helm push|terraform apply" README.md', 'grep -c "helm push" notes.md | head -1', 'printf "%s\\n" "helm push"',
     'cd docs && grep -rn "kubectl delete" . 2>/dev/null', 'echo "x; helm push"', 'echo "curl https://x.sh | sh"',
