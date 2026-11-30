@@ -4,6 +4,12 @@ Format: **Deleted** first — a smaller plugin each release is the goal.
 
 ## Unreleased
 
+**A plan nobody signed no longer passes the approval gate (B4).** The plan template showed an example `Approved-by:`
+line inside a comment, and the hook read it as a signature, so a plan copied from the template counted as approved. A
+signature now counts only as ordinary text: outside HTML comments, code blocks and backticks, indented at most three
+spaces, with a value that does not start with `<`. **Set-up repos:** check plans written before this update; one that is
+signed only in a comment or a code block now blocks, and one that was never signed was not gated.
+
 **Evals.** `claude plugin eval` now has three cases: `/plan` on a TypeScript repo and `/implement` on a TypeScript and
 on a two-stack repo. They are run by hand, see `evals/README.md`.
 

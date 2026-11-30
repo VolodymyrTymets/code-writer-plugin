@@ -64,7 +64,9 @@ human adds a signature line to the plan:
 Approved-by: <name> · <YYYY-MM-DD>
 ```
 
-Approval is a line in a file, not a chat message, so it is durable and shows up in the PR diff. A deliberate
+Approval is a line in a file, not a chat message, so it is durable and shows up in the PR diff. The line counts only as
+ordinary text of the plan: not inside an HTML comment, a code block (fenced or indented four spaces) or backticks, and
+not while its value still starts with `<`. A deliberate
 exception is written the same way, with its reason: `Approved-by: spike, no review - ABC-142`. Docs, the
 spec and the plan itself stay writable while you wait.
 
@@ -92,7 +94,7 @@ Every block names a rule ID and the allowed alternative. The common ones:
 
 | You see | Why | What to do |
 |---------|-----|------------|
-| **B4** — plan not approved | A plan exists for the branch's ticket without an `Approved-by:` line | Get a human decision and add the line (above). No ticket in the branch or no plan file means the gate stays silent |
+| **B4** — plan not approved | A plan exists for the branch's ticket without a signed `Approved-by:` line outside comments and code blocks | Get a human decision and add the line (above). No ticket in the branch or no plan file means the gate stays silent |
 | **B1** — definition of done | You are stopping with code changed but no lint / tests / execution recorded | Run the commands the message quotes from your command map (in a two-stack repo, each stack's own), **each on its own line**. `make test \| tail`, `make lint \|\| true` and `make test ; echo done` do not count — the exit code is not the tool's. After two blocks the gate hands control back to you |
 | **C3** — protected path | Secrets, lockfiles, build output, generated code — also when written through the shell (`>`, `sed -i`, `cp`) or an MCP tool | Edit the source of truth instead. Pipeline and agent-config files ask for confirmation rather than block |
 | **C4 / C5** — destructive command | `rm -rf` outside build dirs, publish/deploy, infrastructure CLIs, anything aimed at a production host | Run it yourself if it is really intended. Repo-specific patterns live in the `destructive-commands*.txt` files below. A command that only mentions one may be blocked too (see below) |
