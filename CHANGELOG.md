@@ -4,6 +4,16 @@ Format: **Deleted** first — a smaller plugin each release is the goal.
 
 ## Unreleased
 
+**Manual step for set-up repos with two stacks: label a check only one stack has.** A plain `typecheck` or `format`
+row is demanded of both stacks, so a change in one is sent to the other's check. Rename it in `CLAUDE.md` to
+`typecheck (ts)`, `format (py)` and the like, and keep the `Gate paths` lines: without them such a row is never asked for.
+
+**Optional manual step for set-up repos: rule D7.** It no longer asks for i18n keys in a repo that has no i18n. To get
+the new wording, copy the D7 line from `rules/core/CLAUDE.template.md` into your `CLAUDE.md`.
+
+The session briefing now also shows runtime pin files up to two folders below the root, at most eight. No file needs to
+change.
+
 **Set-up repos with a `format` row get stricter.** The definition-of-done gate (B1) counted `lint` and `format` as one
 check, so running either satisfied both. Each is now required on its own, and a formatter run that no row names no
 longer counts as lint. No file needs to change.
