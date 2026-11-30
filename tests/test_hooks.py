@@ -1789,6 +1789,74 @@ def test_an_empty_signature_is_not_approval():
     assert run_plan('guard-plan-approval.py', {'tool_name': 'Edit', 'tool_input': {'file_path': 'src/a.py'}}).code == 2
 
 
+def approval_decision(text):
+    set_plan(text)
+    return run_plan('guard-plan-approval.py', {'tool_name': 'Write', 'tool_input': {'file_path': 'src/a.py'}})
+
+
+# A signature is ordinary text of the plan: what a reader sees as an example or does not see at all is none (I13).
+@pytest.mark.parametrize('body', [
+    '<!-- An exception is signed like this:\n     Approved-by: spike, no review - APK-142 -->\nApproved-by:\n',
+    '<!--\nApproved-by: Ada\n-->\n',
+    '```\nApproved-by: Ada\n```\n',
+    '~~~~ text\nApproved-by: Ada\n~~~~\n',
+    'Sign it as `Approved-by: Ada`.\n',
+    '    Approved-by: Ada\n',
+    'a note <!-- never closed\nApproved-by: Ada\n',
+    '```\nnever closed\nApproved-by: Ada\n',
+    'Approved-by: <name> · <YYYY-MM-DD>\n',
+    'Approved-by: <!-- your name -->\n',
+    'Approved-by:<!--\n--> Ada\n',
+    'Approved-by:\n<!-- sign above -->\n',
+], ids=['template-example', 'comment', 'fence', 'tilde-fence', 'code-span', 'indented-code', 'unclosed-comment',
+        'unclosed-fence', 'placeholder', 'comment-as-value', 'split-by-comment', 'empty-beside-comment'])
+def test_a_signature_that_is_not_ordinary_text_is_not_approval(body):
+    r = approval_decision('# APK-142 - plan\n\n' + body)
+    assert r.code == 2 and 'B4' in r.err, body
+    assert 'outside comments and code blocks' in r.err and 'line of its own' in r.err
+
+
+# An empty line gets filled with something: none of these is a person.
+@pytest.mark.parametrize('value', [
+    'TBD', 'tbd - ask Ada', 'pending', 'Pending human review', 'not yet', 'none', 'N/A', 'awaiting sign-off',
+    'waiting for review', 'unsigned', 'name', 'your name here', '_pending_', '________', '[name] · [YYYY-MM-DD]',
+    '{{NAME}}', '(awaiting)', '—', '-', '""', '~', '???',
+])
+def test_a_placeholder_is_not_approval(value):
+    assert approval_decision(f'# APK-142 - plan\n\nApproved-by: {value}\n').code == 2, value
+
+
+@pytest.mark.parametrize('value', ['Ada', 'Ада · 2026-11-30', '@ada', 'Noel', 'Nameera', 'spike, no review - APK-142'])
+def test_a_name_or_a_written_exception_is_approval(value):
+    assert approval_decision(f'# APK-142 - plan\n\nApproved-by: {value}\n').code == 0, value
+
+
+def test_a_line_that_starts_with_a_triple_backtick_span_hides_no_signature():
+    assert approval_decision('# APK-142 - plan\n\n```make test``` runs it.\n\nApproved-by: Ada\n').code == 0
+
+
+# A hook that crashes does not block, so an unreadable plan must not crash it.
+@pytest.mark.parametrize('content', ['Approved-by:\nauthor: Jos\u00e9\n'.encode('latin-1'),
+                                     'Approved-by: Ada\n'.encode('utf-16')], ids=['latin-1', 'utf-16'])
+def test_a_plan_that_is_not_utf8_blocks_when_unsigned_instead_of_crashing(content):
+    plan_file().write_bytes(content)
+    r = run_plan('guard-plan-approval.py', {'tool_name': 'Write', 'tool_input': {'file_path': 'src/a.py'}})
+    assert r.code == 2, r.err
+
+
+@pytest.mark.parametrize('body', [
+    '<!-- A human writes the line below. -->\nApproved-by: Ada\n\n<!-- after -->\n',
+    'Approved-by: Ada <ada@example.org>\n',
+    'Approved-by: spike, no review - APK-142\n',
+    '   Approved-by: Ada\n',
+    'Approved-by: Ada <!-- reviewed twice -->\n',
+    'Approved-by: Ada\r\n',
+    'Approved-by: Ada\n\nThe check reads `<!--` as a comment.\n```\n<!--\n```\n',
+], ids=['comments-around', 'email', 'exception', 'three-spaces', 'trailing-comment', 'crlf', 'markers-in-code-after'])
+def test_a_signature_in_ordinary_text_is_approval(body):
+    assert approval_decision('# APK-142 - plan\n\n' + body).code == 0, body
+
+
 @pytest.mark.parametrize('file', ['docs/features/APK-142/plan.md', 'docs/features/APK-142/spec.md', 'docs/ARCHITECTURE.md',
                                   'README.md', 'docs/features/APK-142/notes.json', '.claude/rules/testing.md'])
 def test_the_plan_the_spec_and_any_prose_stay_writable_while_unapproved(file):

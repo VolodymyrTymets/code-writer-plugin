@@ -53,6 +53,25 @@ def folders_below(root: str):
         yield from level
 
 
+# ---------- reading Markdown as a reader sees it ----------
+
+# a fence closes on a run of its own character at least as long as the opening one. A backtick fence has no backtick
+# after it on its line: that is a code span at the start of a sentence
+FENCED = re.compile(r'^[ \t]*(`{3,}(?=[^`\n]*$)|~{3,}).*?(?:^[ \t]*\1[`~]*[ \t]*$|\Z)', re.M | re.S)
+# within one line: a stray backtick must not hide what follows it
+CODE_SPAN = re.compile(r'(`+)(?:(?!\1)[^\n])+?\1')
+_COMMENT = re.compile(r'<!--.*?(?:-->|\Z)', re.S)
+
+
+def prose(text: str) -> str:
+    """The Markdown without fenced blocks, code spans and HTML comments, one that is never closed running to the
+    end. Line breaks stay, so nothing on two lines ends up joined. Code goes first: a marker shown in it is no marker.
+    """
+    for rx in (FENCED, CODE_SPAN, _COMMENT):
+        text = rx.sub(lambda m: '\n' * m.group().count('\n') or ' ', text)
+    return text
+
+
 def block(rule: str, message: str, alternative: str | None = None) -> None:
     """Block the action: stderr becomes the feedback the agent sees."""
     lines = [f'[code-writer] BLOCKED by rule {rule}: {message}']

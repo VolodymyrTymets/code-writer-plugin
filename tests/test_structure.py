@@ -321,6 +321,14 @@ def test_typescript_rule_paths_reach_typescript_files_and_no_python_file():
             assert not matches_any(p, rule_globs(f)), f'{f.name} loads for {p}'
 
 
+# A plan is copied from this block, comments and all. An example signature in it once approved every unsigned plan.
+def test_the_plan_template_shows_no_line_that_could_pass_for_a_signature():
+    template = read(ROOT / 'skills' / 'plan-feature' / 'references' / 'plan-template.md')
+    block = template.split('## plan.md')[1].split('```markdown\n')[1].split('\n```')[0]
+    lines = [l for l in block.split('\n') if 'approved-by:' in l.lower()]
+    assert lines == ['Approved-by:'], lines
+
+
 def test_stack_sections_hold_no_table_rows_and_their_rule_ids_do_not_collide():
     ids = {}
     for layer in REQUIRED_STACK_RULES:

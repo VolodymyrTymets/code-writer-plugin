@@ -12,7 +12,7 @@ You are the orchestrator. Work **one requirement at a time**, and never move to 
 
 1. A plan exists at `docs/features/<TICKET>/plan.md`. If not, run `/plan` first and stop for go-ahead.
 2. The plan passed `/analyze`. If not, run it now, passing the plan path — it runs forked and read-only, so it sees only what the plan file says. **A BLOCK verdict stops you here.**
-3. The plan carries `Approved-by:`. If not, stop and get approval — the `guard-plan-approval` hook blocks every write to code until it does, so starting anyway only burns a turn.
+3. The plan carries a line of its own starting `Approved-by:` and signed with a name (not in a comment or a code block, and not a placeholder such as `<name>` or `TBD`). If not, stop and get approval — the `guard-plan-approval` hook blocks every write to code until it does, so starting anyway only burns a turn.
 4. You are on a feature branch: `git switch -c feat/<TICKET>-<slug>` (rule A1 — the hook will block you on a protected branch).
 5. Dependencies installed, correct runtime version (the session briefing tells you).
 

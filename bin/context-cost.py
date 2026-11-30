@@ -10,11 +10,9 @@ import re
 import sys
 from pathlib import Path
 
+from lib.util import CODE_SPAN, FENCED
+
 MAX_HOPS = 4
-# a fence closes on a run of its own character at least as long as the opening one
-FENCED = re.compile(r'^[ \t]*(`{3,}|~{3,}).*?(?:^[ \t]*\1[`~]*[ \t]*$|\Z)', re.M | re.S)
-# within one line: a stray backtick must not hide a later import (over-counting is the safer mistake)
-CODE_SPAN = re.compile(r'(`+)(?:(?!\1)[^\n])+?\1')
 # only at a line start or after whitespace, so an address such as name@host is not an import
 IMPORT = re.compile(r'(?<!\S)@(\S+)')
 
