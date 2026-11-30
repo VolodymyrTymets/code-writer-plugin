@@ -1789,6 +1789,46 @@ def test_an_empty_signature_is_not_approval():
     assert run_plan('guard-plan-approval.py', {'tool_name': 'Edit', 'tool_input': {'file_path': 'src/a.py'}}).code == 2
 
 
+def approval_decision(text):
+    set_plan(text)
+    return run_plan('guard-plan-approval.py', {'tool_name': 'Write', 'tool_input': {'file_path': 'src/a.py'}})
+
+
+# A signature is ordinary text of the plan: what a reader sees as an example or does not see at all is none (I13).
+@pytest.mark.parametrize('body', [
+    '<!-- An exception is signed like this:\n     Approved-by: spike, no review - APK-142 -->\nApproved-by:\n',
+    '<!--\nApproved-by: Ada\n-->\n',
+    '```\nApproved-by: Ada\n```\n',
+    '~~~~ text\nApproved-by: Ada\n~~~~\n',
+    'Sign it as `Approved-by: Ada`.\n',
+    '    Approved-by: Ada\n',
+    'a note <!-- never closed\nApproved-by: Ada\n',
+    '```\nnever closed\nApproved-by: Ada\n',
+    'Approved-by: <name> · <YYYY-MM-DD>\n',
+    'Approved-by: <!-- your name -->\n',
+    'Approved-by:<!--\n--> Ada\n',
+    'Approved-by:\n<!-- sign above -->\n',
+], ids=['template-example', 'comment', 'fence', 'tilde-fence', 'code-span', 'indented-code', 'unclosed-comment',
+        'unclosed-fence', 'placeholder', 'comment-as-value', 'split-by-comment', 'empty-beside-comment'])
+def test_a_signature_that_is_not_ordinary_text_is_not_approval(body):
+    r = approval_decision('# APK-142 - plan\n\n' + body)
+    assert r.code == 2 and 'B4' in r.err, body
+    assert 'outside comments and code blocks' in r.err
+
+
+@pytest.mark.parametrize('body', [
+    '<!-- A human writes the line below. -->\nApproved-by: Ada\n\n<!-- after -->\n',
+    'Approved-by: Ada <ada@example.org>\n',
+    'Approved-by: spike, no review - APK-142\n',
+    '   Approved-by: Ada\n',
+    'Approved-by: Ada <!-- reviewed twice -->\n',
+    'Approved-by: Ada\r\n',
+    'Approved-by: Ada\n\nThe check reads `<!--` as a comment.\n```\n<!--\n```\n',
+], ids=['comments-around', 'email', 'exception', 'three-spaces', 'trailing-comment', 'crlf', 'markers-in-code-after'])
+def test_a_signature_in_ordinary_text_is_approval(body):
+    assert approval_decision('# APK-142 - plan\n\n' + body).code == 0, body
+
+
 @pytest.mark.parametrize('file', ['docs/features/APK-142/plan.md', 'docs/features/APK-142/spec.md', 'docs/ARCHITECTURE.md',
                                   'README.md', 'docs/features/APK-142/notes.json', '.claude/rules/testing.md'])
 def test_the_plan_the_spec_and_any_prose_stay_writable_while_unapproved(file):
