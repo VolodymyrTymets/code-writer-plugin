@@ -18,28 +18,83 @@ root = project_dir(p)
 
 def read(f):
     try:
-        with open(os.path.join(root, f), encoding='utf-8') as fh:
+        with open(f, encoding='utf-8', errors='replace') as fh:
             return fh.read()
     except OSError:
         return ''
 
 
-def has(*names):
-    return any(os.path.exists(os.path.join(root, f)) for f in names)
+def has(d, *names):
+    return any(os.path.exists(os.path.join(d, f)) for f in names)
 
 
-def declared():
-    """Declared by the repo itself: a lockfile or a tool table wins over a bare requirements file."""
-    pyproject = read('pyproject.toml')
-    if has('uv.lock') or re.search(r'^\[tool\.uv\]', pyproject, re.M):
-        return 'uv'
-    if has('poetry.lock') or re.search(r'^\[tool\.poetry\]', pyproject, re.M):
-        return 'poetry'
-    if has('Pipfile', 'Pipfile.lock'):
-        return 'pipenv'
-    if has('requirements.txt', 'requirements-dev.txt', 'requirements.in'):
-        return 'pip'
-    return None
+def folders(start):
+    """`start` and its parents up to the project root; nothing for a folder outside the project."""
+    top = os.path.realpath(root)
+    d = os.path.realpath(start)
+    while d == top or d.startswith(top + os.sep):
+        yield d
+        if d == top:
+            return
+        d = os.path.dirname(d)
+
+
+def below():
+    """The folders up to two levels under the project root, skipping dependency and hidden ones."""
+    level = [os.path.realpath(root)]
+    for _ in range(2):
+        found = []
+        for d in level:
+            try:
+                with os.scandir(d) as entries:
+                    found += [e.path for e in entries if e.is_dir(follow_symlinks=False)
+                              and not e.name.startswith('.') and e.name not in ('node_modules', 'venv', 'env')]
+            except OSError:
+                pass
+        level = sorted(found)
+        yield from level
+
+
+def enter(cwd, path):
+    """Where `path` leads from `cwd`; a path holding a variable cannot be known, so it is not followed."""
+    return cwd if '$' in path else os.path.normpath(os.path.join(cwd, os.path.expanduser(path)))
+
+
+# ---------------- Python: which manager a folder declares ----------------
+
+def python_evidence(d):
+    """(a Python project is here, manager named by a lockfile or tool table, manager a requirements file implies)"""
+    pyproject = read(os.path.join(d, 'pyproject.toml'))
+    strong = None
+    if has(d, 'uv.lock') or re.search(r'^\[tool\.uv\]', pyproject, re.M):
+        strong = 'uv'
+    elif has(d, 'poetry.lock') or re.search(r'^\[tool\.poetry\]', pyproject, re.M):
+        strong = 'poetry'
+    elif has(d, 'Pipfile', 'Pipfile.lock'):
+        strong = 'pipenv'
+    weak = 'pip' if has(d, 'requirements.txt', 'requirements-dev.txt', 'requirements.in') else None
+    return bool(strong or weak or has(d, 'pyproject.toml')), strong, weak
+
+
+def python_managers(start):
+    """{manager: folder declaring it} that a command run in `start` is held to; empty when nothing says.
+
+    A lockfile or tool table anywhere up the tree wins over a bare requirements file. Subfolders are read
+    only when no folder up to the root holds a Python project at all.
+    """
+    chain = [(d, python_evidence(d)) for d in folders(start)]
+    for rank in (1, 2):
+        for d, evidence in chain:
+            if evidence[rank]:
+                return {evidence[rank]: d}
+    if not chain or any(evidence[0] for _, evidence in chain):
+        return {}
+    out = {}
+    for d in below():
+        _, strong, weak = python_evidence(d)
+        if strong or weak:
+            out.setdefault(strong or weak, d)
+    return out
 
 
 # ---------------- Node: npm, pnpm, yarn, bun ----------------
@@ -64,6 +119,8 @@ NOT_RUNTIME = {
 }
 FORCING = {'npm': {'--force', '-f', '--legacy-peer-deps'}, 'pnpm': {'--force'},
            'yarn': {'--force', '--ignore-engines'}, 'bun': {'--force'}}
+# flags that point the command at another folder
+DIR_FLAGS = {'npm': {'--prefix', '-C'}, 'pnpm': {'--dir', '-C'}, 'yarn': {'--cwd'}, 'bun': {'--cwd'}}
 # flags whose value is the next word, so it is neither the subcommand nor a package name
 VALUE_FLAGS = {'--registry', '--filter', '-F', '--workspace', '--prefix', '--cwd', '--dir', '-C', '--tag', '--loglevel',
                '--omit', '--include', '--install-strategy', '--reporter', '--network-timeout', '--backend', '--cache'}
@@ -88,47 +145,55 @@ def words(segment):
     return out
 
 
-def folders(start):
-    """`start` and its parents up to the project root; nothing for a folder outside the project."""
-    top = os.path.realpath(root)
-    d = os.path.realpath(start)
-    while d == top or d.startswith(top + os.sep):
-        yield d
-        if d == top:
-            return
-        d = os.path.dirname(d)
+def node_evidence(d):
+    """(a Node project is here, the managers this folder declares: `packageManager`, else its lockfiles)"""
+    manifest = os.path.join(d, 'package.json')
+    try:
+        with open(manifest, encoding='utf-8-sig') as fh:
+            named = str(json.load(fh).get('packageManager') or '').split('@')[0]
+    except (OSError, ValueError, AttributeError, RecursionError):
+        named = ''
+    managers = {named} if named in NODE_COMMANDS else {m for f, m in LOCKFILES.items() if has(d, f)}
+    return bool(managers) or os.path.exists(manifest), managers
 
 
 def node_project(start):
-    """(is there a Node project here, its declared manager or None) - the nearest folder with evidence decides."""
+    """(is there a Node project, {manager: folder declaring it}) - the nearest folder that declares one decides.
+
+    Subfolders are read only when no folder up to the root holds a Node project at all.
+    """
+    chain = list(folders(start))
     found = False
-    for d in folders(start):
-        manifest = os.path.join(d, 'package.json')
-        found = found or os.path.exists(manifest)
-        try:
-            with open(manifest, encoding='utf-8-sig') as fh:
-                named = str(json.load(fh).get('packageManager') or '').split('@')[0]
-        except (OSError, ValueError, AttributeError, RecursionError):
-            named = ''
-        if named in NODE_COMMANDS:
-            return True, named
-        locks = {m for f, m in LOCKFILES.items() if os.path.exists(os.path.join(d, f))}
-        if locks:
-            return True, locks.pop() if len(locks) == 1 else None  # two managers: do not guess
-    return found, None
+    for d in chain:
+        here, managers = node_evidence(d)
+        found = found or here
+        if managers:
+            return True, {managers.pop(): d} if len(managers) == 1 else {}  # two managers: do not guess
+    if found or not chain:
+        return found, {}
+    out = {}
+    for d in below():
+        here, managers = node_evidence(d)
+        found = found or here
+        for m in sorted(managers):
+            out.setdefault(m, d)
+    return found, out
 
 
 def node_command(w):
-    """(manager, kind, is_global, flags, packages) for an install, remove or update; otherwise None."""
+    """(manager, kind, is_global, flags, packages, directory) for an install, remove or update; otherwise None."""
     if not w:
         return None
     tool = re.sub(r'\.(cmd|exe)$', '', w[0].split('/')[-1])
     if tool not in NODE_COMMANDS:
         return None
-    flags, args, i = [], [], 1
+    flags, args, i, directory = [], [], 1, ''
     while i < len(w):
         if w[i].startswith('-'):
             flags.append(w[i])
+            name, equals, value = w[i].partition('=')
+            if name in DIR_FLAGS[tool]:
+                directory = value if equals else ''.join(w[i + 1:i + 2])
             if w[i] in VALUE_FLAGS or (w[i] == '-w' and tool == 'npm'):
                 i += 1
         else:
@@ -143,11 +208,18 @@ def node_command(w):
         elif args[:1] == ['workspace']:
             args = args[2:]
         if not args:
-            return None if is_global else (tool, 'sync', False, flags, [])  # bare `yarn` installs
+            return None if is_global else (tool, 'sync', False, flags, [], directory)  # bare `yarn` installs
     if not args:
         return None
     kind = next((k for k, names in NODE_COMMANDS[tool].items() if args[0] in names.split()), None)
-    return (tool, kind, is_global, flags, args[1:]) if kind else None
+    return (tool, kind, is_global, flags, args[1:], directory) if kind else None
+
+
+def wrong_manager(rule, segment, used, managers):
+    top = os.path.realpath(root)
+    names = ' or '.join(m if d == top else f'{m} in {os.path.relpath(d, top)}/' for m, d in sorted(managers.items()))
+    block(rule, f'"{segment}" uses {used}, but this repo declares {names}.',
+          f'use {names} — see the command map in CLAUDE.md')
 
 
 def check_node(segment, w, cwd):
@@ -159,8 +231,8 @@ def check_node(segment, w, cwd):
     found = node_command(w)
     if not found:
         return
-    tool, kind, is_global, flags, packages = found
-    here, declared_manager = node_project(cwd)
+    tool, kind, is_global, flags, packages, directory = found
+    here, managers = node_project(enter(cwd, directory) if directory else cwd)
     installs = kind != 'remove'
     # a global install is the same act from any folder, so `cd /tmp` first does not lift it
     if is_global and installs and (here or node_project(session_dir)[0]):
@@ -168,9 +240,8 @@ def check_node(segment, w, cwd):
               'add it to the project\'s devDependencies, or ask a human')
     if not here:
         return
-    if declared_manager and tool != declared_manager and not is_global:
-        block('ts-tooling-1', f'"{segment}" uses {tool}, but this repo declares {declared_manager}.',
-              f'use {declared_manager} — see the command map in CLAUDE.md')
+    if managers and tool not in managers and not is_global:
+        wrong_manager('ts-tooling-1', segment, tool, managers)
     if installs and FORCING[tool] & set(flags):
         block('ts-tooling-2', f'"{segment}" forces past the package manager\'s own protection.',
               'fix the conflict it reports, or ask a human')
@@ -179,14 +250,27 @@ def check_node(segment, w, cwd):
 
 
 def follow_cd(w, cwd):
-    if w[:1] != ['cd'] or len(w) < 2 or w[1].startswith('-') or '$' in w[1]:
+    if w[:1] != ['cd'] or len(w) < 2 or w[1].startswith('-'):
         return cwd
-    return os.path.normpath(os.path.join(cwd, os.path.expanduser(w[1])))
+    return enter(cwd, w[1])
 
 
 # ---------------- Python: pip, uv, poetry, pipenv ----------------
 
-pm = declared()
+PY_DIR_FLAGS = {'uv': '--directory|--project', 'poetry': '--directory|--project|-C|-P'}
+
+
+def python_command(segment, cwd):
+    """(the segment without its directory flags, the folder it acts on)"""
+    tool = re.match(r'(uv|poetry)\s', segment)
+    if not tool:
+        return segment, cwd
+    flag = re.compile(rf'\s(?:{PY_DIR_FLAGS[tool.group(1)]})(?:=|\s+)([^\s)]+)')
+    for value in flag.findall(segment):
+        cwd = enter(cwd, value.strip('"\''))
+    return flag.sub('', segment), cwd
+
+
 PIP = re.compile(r'^(?:sudo\s+)?(?:(?:\S*/)?python[\d.]*\s+-m\s+)?(?:\S*/)?pip[\d.]*\s+install\b')
 INSTALLERS = {
     'pip': PIP,
@@ -208,11 +292,11 @@ for c in segments(raw):
     w = words(c)
     cwd = follow_cd(w, cwd)
     check_node(c, w, cwd)
-    if pm:
-        for other, rx in INSTALLERS.items():
-            if other != pm and rx.search(c):
-                block('py-tooling-1', f'"{c}" uses {other}, but this repo declares {pm}.',
-                      f'use {pm} — see the command map in CLAUDE.md')
+    py, target = python_command(c, cwd)
+    used = next((m for m, rx in INSTALLERS.items() if rx.search(py)), None)
+    managers = python_managers(target) if used else {}
+    if managers and used not in managers:
+        wrong_manager('py-tooling-1', c, used, managers)
 
     if re.search(r'--break-system-packages|--ignore-requires-python', c) and re.search(r'\b(pip[\d.]*|uv)\b', c):
         block('py-tooling-2', f'"{c}" forces past the interpreter\'s own protection.',
@@ -229,8 +313,8 @@ for c in segments(raw):
         (PIP.search(c) and re.search(r'\binstall\s+(?!-)', c)
          and not re.search(r'\s-(r|e|c)\b|--(requirement|editable|constraint)\b', c)
          and not re.search(r'\binstall\s+(-\S+\s+)*(\.|pip|setuptools|wheel)(\s|$)', c))
-        or (re.search(r'^uv\s+add\s+[^-\s]', c) and not re.search(r'(--dev|-d\b|--group\b|--optional)', c))
-        or (re.search(r'^poetry\s+add\s+[^-\s]', c) and not re.search(r'(-D\b|--dev|--group\b)', c))
+        or (re.search(r'^uv\s+add\s+[^-\s]', py) and not re.search(r'(--dev|-d\b|--group\b|--optional)', py))
+        or (re.search(r'^poetry\s+add\s+[^-\s]', py) and not re.search(r'(-D\b|--dev|--group\b)', py))
         or (re.search(r'^pipenv\s+install\s+[^-\s]', c) and not re.search(r'--dev\b', c))
     )
     if adds_package:
