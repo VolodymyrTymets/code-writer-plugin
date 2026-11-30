@@ -679,6 +679,59 @@ def test_a_repo_that_is_not_set_up_falls_back_to_every_list_in_the_library(tmp_p
     assert decision(tmp_path, path) == expected
 
 
+# ---------------- the real core template, filled per stack (T6) ----------------
+
+TS_VALUES = {'INSTALL': 'pnpm install --frozen-lockfile', 'LINT': 'pnpm lint', 'TEST': 'pnpm test',
+             'TEST_AFFECTED': 'pnpm test:affected', 'BUILD': 'pnpm build', 'DEV': 'pnpm dev', 'E2E': 'none'}
+PY_VALUES = {'INSTALL': 'uv sync', 'LINT': 'ruff check .', 'TEST': 'python -m pytest -q',
+             'TEST_AFFECTED': 'python -m pytest -q tests/unit', 'BUILD': 'none', 'DEV': 'none', 'E2E': 'none'}
+
+
+def template_repo(tmp_path, stack, values, extra_row=None):
+    """CLAUDE.md as /setup writes it: the shipped core template with its command cells filled, a row added by
+    hand if the repo has that task, and the stack section appended.
+    """
+    text = (PLUGIN / 'rules' / 'core' / 'CLAUDE.template.md').read_text(encoding='utf-8')
+    for name, value in values.items():
+        text = text.replace('{{CMD_%s}}' % name, value)
+    if extra_row:
+        lint_row = '| lint | `%s` |\n' % values['LINT']
+        assert lint_row in text
+        text = text.replace(lint_row, lint_row + extra_row + '\n')
+    section = (PLUGIN / 'rules' / f'stack-{stack}' / 'CLAUDE.stack-section.md').read_text(encoding='utf-8')
+    (tmp_path / 'CLAUDE.md').write_text(text + section, encoding='utf-8')
+
+
+def stop_after(tmp_path, session, edited, *commands):
+    run_in(tmp_path, 'record-activity.py', {'session_id': session, **wrote(str(tmp_path / edited))})
+    for c in commands:
+        run_in(tmp_path, 'record-activity.py', {'session_id': session, **ran(c)})
+    return run_in(tmp_path, 'verify-dod.py', {'session_id': session})
+
+
+EXECUTED = 'curl -i localhost:3000/health'
+
+
+def test_a_typecheck_row_added_to_the_core_template_is_a_gate_for_a_typescript_repo(tmp_path):
+    template_repo(tmp_path, 'typescript', TS_VALUES, '| typecheck | `pnpm typecheck` |')
+    others = ['pnpm lint', 'pnpm test:affected', EXECUTED]
+    r = stop_after(tmp_path, 't1', 'src/a.ts', *others)
+    assert r.code == 2
+    assert [l.strip()[2:] for l in r.err.splitlines() if l.startswith('  - ')] == ['typecheck  →  pnpm typecheck']
+    r = stop_after(tmp_path, 't2', 'src/a.ts', 'pnpm typecheck', *others)
+    assert r.code == 0, r.err
+
+
+def test_the_core_template_without_a_typecheck_row_asks_a_python_repo_for_no_type_check(tmp_path):
+    template_repo(tmp_path, 'python', PY_VALUES)
+    assert sorted(util.command_map(str(tmp_path))) == ['affected tests', 'install', 'lint', 'unit tests']
+    r = stop_after(tmp_path, 'p1', 'src/a.py', EXECUTED)
+    assert r.code == 2
+    assert 'lint  →  ruff check .' in r.err and 'typecheck' not in r.err
+    r = stop_after(tmp_path, 'p2', 'src/a.py', 'ruff check .', 'python -m pytest -q tests/unit', EXECUTED)
+    assert r.code == 0, r.err
+
+
 # ---------------- a command map with two stacks (B1) ----------------
 
 TWO_STACKS = """| Task | Command |
