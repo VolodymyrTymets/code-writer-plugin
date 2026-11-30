@@ -8,9 +8,13 @@ Format: **Deleted** first — a smaller plugin each release is the goal.
 check, so running either satisfied both. Each is now required on its own, and a formatter run that no row names no
 longer counts as lint. No file needs to change.
 
-**Manual step for set-up repos with JavaScript or TypeScript: deny package publishing.** `.claude/settings.json` had no
-rule for it. Add the entries of `templates/stack-typescript/permissions-deny.json` to `permissions.deny`. Python repos
-keep the three entries they already have.
+**Manual step for set-up repos: deny package publishing.** Add the entries of your stacks'
+`templates/stack-<stack>/permissions-deny.json` to `permissions.deny`. JavaScript and TypeScript repos had no rule at
+all. Python repos had only the plain forms, so `uv --directory api publish` was not denied.
+
+**The destructive guard blocks more.** `publish` is now found behind options and `workspace <name>`, as in
+`pnpm --filter x publish`, which passed before. A command where `publish` is the value of an option, such as
+`pytest -q -k publish`, is blocked too. No file needs to change.
 
 **Optional manual step for set-up repos: rule D5 is worded for any language.** It now reads "No empty error handler, no empty
 value returned in place of an error." The meaning is unchanged; edit your `CLAUDE.md` only if you want the new wording.

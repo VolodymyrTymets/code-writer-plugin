@@ -836,10 +836,13 @@ def test_the_project_settings_template_denies_what_no_other_layer_blocks():
 
 
 # Publishing a package is language knowledge, so each stack ships its own rules and /setup merges them in.
+# The `*` forms catch what stands between the tool and the verb: `--workspace x`, `--directory x`, `workspace x npm`.
 STACK_DENY = {
-    'python': ['twine upload', 'uv publish', 'poetry publish'],
-    # the `*` forms catch what stands between the manager and the verb: `--workspace x`, `--filter x`, `workspace x npm`
-    'typescript': [f'{tool}{gap} publish' for tool in ('npm', 'pnpm', 'yarn', 'bun') for gap in ('', ' *')],
+    stack: [f'{tool}{gap} {verb}' for tool, verb in verbs for gap in ('', ' *')]
+    for stack, verbs in {
+        'python': [('twine', 'upload'), ('uv', 'publish'), ('poetry', 'publish')],
+        'typescript': [(tool, 'publish') for tool in ('npm', 'pnpm', 'yarn', 'bun')],
+    }.items()
 }
 
 

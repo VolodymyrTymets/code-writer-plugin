@@ -2,8 +2,11 @@
   "permissions": {
     "deny": [
       "Bash(twine upload:*)",
+      "Bash(twine * upload:*)",
       "Bash(uv publish:*)",
-      "Bash(poetry publish:*)"
+      "Bash(uv * publish:*)",
+      "Bash(poetry publish:*)",
+      "Bash(poetry * publish:*)"
     ]
   }
 }
