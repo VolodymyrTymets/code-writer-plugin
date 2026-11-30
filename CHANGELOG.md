@@ -13,8 +13,14 @@ longer counts as lint. No file needs to change.
 all. Python repos had only the plain forms, so `uv --directory api publish` was not denied.
 
 **The destructive guard blocks more.** `publish` is now found behind options and `workspace <name>`, as in
-`pnpm --filter x publish`, which passed before. A command where `publish` is the value of an option, such as
-`pytest -q -k publish`, is blocked too. No file needs to change.
+`pnpm --filter x publish`, which passed before. A command where `publish` is the value of an option, or follows a flag
+and its argument, such as `pytest -q -k publish` or `docker build -t publish .`, is blocked too. Common file commands
+(`cp`, `mv`, `ln`, `rsync`, `tar`, `diff`, `chmod` and the like) are not affected. TypeScript repos: copy
+`templates/stack-typescript/destructive-commands.ts.txt` again to also block `yarn workspaces foreach ... npm publish`
+and `pnpm exec npm publish`.
+
+**The deny rules are broader than the guard.** A rule such as `Bash(uv * publish)` or `Bash(npm * publish)` also denies
+`uv run pytest -k publish` and a script named `publish`. Remove or narrow a rule that gets in the way.
 
 **Optional manual step for set-up repos: rule D5 is worded for any language.** It now reads "No empty error handler, no empty
 value returned in place of an error." The meaning is unchanged; edit your `CLAUDE.md` only if you want the new wording.

@@ -362,7 +362,7 @@ def test_guard_destructive_blocks_publish_deploy_submit_as_a_command_not_as_a_fi
 @pytest.mark.parametrize('command', [
     'pnpm --filter @a/b publish', 'npm --workspace pkg publish', 'npm -w pkg publish --access public',
     'yarn workspace @a/b npm publish', 'uv --directory api publish', 'poetry -C api publish', 'pnpm -r publish',
-    'CI=true pnpm --filter x publish', 'sometool --config a.toml --verbose publish',
+    'CI=true pnpm --filter x publish', 'sometool --config a.toml --verbose publish', '(cd pkg && npm publish)',
 ])
 def test_options_before_the_verb_do_not_hide_a_publish(command):
     r = run('guard-destructive.py', bash(command))
@@ -373,6 +373,9 @@ def test_options_before_the_verb_do_not_hide_a_publish(command):
     'pnpm --filter x publish --dry-run', 'npm --workspace publish-tools test', 'gh pr list --search publish',
     'make test TARGET=publish', 'rg --type md publish', 'CI=true grep -e x publish',
     'pnpm run build -- --publish never', 'cat docs/publish',
+    # `publish` is a folder or file here, after a flag and one argument
+    'cp -r src publish', 'ln -s ../dist publish', 'rsync -a dist/ publish', 'tar -xzf a.tgz publish',
+    'diff -u a publish', 'chmod -R 755 publish', 'mv -f a publish',
 ])
 def test_a_publish_that_is_not_the_verb_stays_allowed(command):
     assert run('guard-destructive.py', bash(command)).code == 0, command
@@ -930,6 +933,8 @@ def ts_destructive_repo(tmp_path):
     'npm author add someone pkg', 'npm owner remove someone pkg', 'npm --otp 123456 unpublish pkg@1.0.0',
     'pnpm unpublish pkg', 'pnpm deprecate pkg@1 "old"', 'npx eas-cli update --branch production',
     'npx eas-cli@latest update --auto', 'eas update:republish --group abc', 'pnpm dlx @changesets/cli publish',
+    'yarn workspaces foreach -A npm publish', 'yarn workspaces foreach --all --topological npm publish',
+    'pnpm exec npm publish', 'pnpm --filter x exec npm publish', 'yarn dlx npm publish',
     './node_modules/.bin/semantic-release', 'npm exec semantic-release', 'bun x semantic-release',
     'npx -p semantic-release semantic-release', 'npx semantic-release --dry-run=false',
     'dotenv -e .env -- prisma migrate reset', 'docker compose exec api npx prisma migrate reset'])
@@ -946,6 +951,7 @@ def test_typescript_patterns_block_and_name_their_file(tmp_path, command):
     'npx drizzle-kit push', 'npx knex migrate:rollback', 'npx sequelize db:migrate:undo', 'eas update --help',
     'grep -rn "prisma migrate reset" docs/', 'rg "eas update" README.md', 'git log --grep "knex migrate:rollback --all"',
     'git commit -m "docs: explain why prisma migrate reset is blocked"', 'echo npm unpublish pkg',
+    'yarn workspaces foreach -A npm publish --dry-run', 'pnpm exec npm view x', 'yarn workspaces foreach -A run build',
     'npm install deprecate', 'eas update:list', 'eas update:view abc', 'npx release-it -d',
     'npx release-it --changelog', 'npx release-it --release-version'])
 def test_typescript_patterns_leave_everyday_commands_alone(tmp_path, command):
