@@ -302,6 +302,43 @@ def test_the_block_says_when_a_variable_is_the_problem(tmp_path):
     assert 'write the path out' in home_write(tmp_path, 'echo x > "$D/.env"').err
 
 
+# ---------------- a quoted or escaped shell word is one path (guard-protected-paths) ----------------
+
+@pytest.mark.parametrize('command', [
+    'echo x > "my dir/.env"', "echo x > 'my dir/.env'", 'echo x >> "api"/.env', 'echo x > my\\ dir/.env',
+    'echo x >"a b"/.env', 'echo x 2> "my dir/.env"', 'echo x &> "my dir/.env"', 'echo x >| "my dir/.env"',
+    'echo x > .e"nv"', 'cd "my dir" && echo x > .env', "echo x | tee '.e''nv'", 'cp a ".en"v',
+    'cp a "my dir/.env" 2>/dev/null', 'sed -i s/a/b/ ".en"v', 'echo $(date > "my dir/.env")',
+    'cat <<EOF > "my dir/.env"\nit\'s\nEOF', 'cat <<EOF\nit\'s\nEOF\necho x > "my dir/.env"',
+    "cat <<-'END'\n\tit's\n\tEND\necho x > \"my dir/.env\"", 'echo x > \\\n"my dir/.env"',
+])
+def test_a_protected_path_written_as_a_quoted_shell_word_is_blocked(command):
+    r = run('guard-protected-paths.py', bash(command))
+    assert r.code == 2 and 'C3' in r.err, f'{command!r}: {r.code} {r.out} {r.err}'
+
+
+@pytest.mark.parametrize('command', [
+    'cat "my dir/.env"', 'grep -n x "api"/.env', 'make build > "my dir/out.log" 2>&1', 'echo x # > "my dir/.env"',
+    'cat <<EOF\n> "my dir/.env"\nEOF', 'diff "my dir/.env" "api"/.env >&2', 'cp "my dir/.env" "my dir/copy.txt"',
+])
+def test_reading_a_quoted_protected_path_stays_untouched(command):
+    r = run('guard-protected-paths.py', bash(command))
+    assert (r.code, r.out) == (0, ''), f'{command!r}: {r.code} {r.out} {r.err}'
+
+
+@pytest.mark.parametrize('command, path', [
+    ('echo x > "\\ n"', '\\ n'), ("echo x >> '\\ ..'d", '\\ ..d'), ('echo x > a\\ b', 'a b'),
+])
+def test_a_backslash_is_kept_or_dropped_as_the_shell_does(command, path):
+    assert path in util.bash_write_targets(command)
+
+
+@pytest.mark.parametrize('command', ['echo x > "$HOME/my dir/.env"', 'echo x > ~/my\\ dir/.env'])
+def test_a_home_path_with_a_space_outside_the_repository_is_not_a_repo_path(tmp_path, command):
+    r = home_write(tmp_path, command)
+    assert (r.code, r.out) == (0, ''), f'{command!r}: {r.code} {r.out} {r.err}'
+
+
 # ---------------- guard-destructive (C4, C5) ----------------
 
 def test_guard_destructive_blocks_rm_rf_on_source_but_allows_build_and_cache_dirs():
