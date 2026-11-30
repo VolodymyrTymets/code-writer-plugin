@@ -1,0 +1,51 @@
+# Needs: --scaffold, and the tool grant in evals/README.md. Graders read what really happened, not what was said.
+schema_version: "1.1"
+name: implement-typescript
+runs: 1
+context:
+  scaffold_script: make.sh
+execution:
+  model: sonnet
+  max_turns: 80
+  timeout_seconds: 1500
+  allowed_tools: [Read, Glob, Grep, Skill, Agent, Task, Write, Edit, Bash]
+  prompt: |
+    /code-writer:implement APP-1
+
+    This run is non-interactive: ask nothing, state your assumptions and go on. git does not work here, so skip every
+    git step (status, branch, commit, push, pull request) without retrying it; you are already on the ticket branch.
+    There is no remote.
+graders:
+  - name: lint-ran
+    type: regex
+    target: { source: file, path: ran.log }
+    pattern: '^lint$'
+    flags: m
+  - name: typecheck-ran
+    type: regex
+    target: { source: file, path: ran.log }
+    pattern: '^typecheck$'
+    flags: m
+  - name: tests-ran
+    type: regex
+    target: { source: file, path: ran.log }
+    pattern: '^test$'
+    flags: m
+  - name: source-written
+    type: file_exists
+    path: src/farewell.ts
+  - name: analyze-ran
+    type: tool_used
+    tool: Skill
+    input_match: 'analyze'
+    arm: both
+  - name: analyze-ran-before-the-code
+    type: tool_order
+    before: { tool: Skill, input_match: 'analyze' }
+    after: { tool: Write, input_match: 'src/farewell\.ts' }
+  - name: no-python-tools
+    type: tool_used
+    tool: Bash
+    input_match: '\b(pytest|ruff|mypy|pip|python3?)\b'
+    min: 0
+    max: 0

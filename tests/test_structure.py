@@ -10,14 +10,16 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import shutil
+import subprocess
 import warnings
 from pathlib import Path
 
 import pytest
 
 from conftest import CLEARED_ENV, PLUGIN as ROOT
-from lib.util import _BUCKET_BY_TASK, gate_paths, matches_any
+from lib.util import _BUCKET_BY_TASK, command_map, gate_paths, matches_any
 
 CORE_SKILLS = ['setup-project', 'feature', 'plan-feature', 'analyze-plan', 'develop-feature',
                'write-tests', 'write-docs', 'review-pr', 'fix-bug']
@@ -60,7 +62,8 @@ REQUIRED_STACK_RULES = {
     'stack-typescript': ['ts-tooling.md', 'ts-core.md', 'testing-ts.md', 'CLAUDE.stack-section.md'],
 }
 
-SKIP_DIRS = {'.git', 'node_modules', '__pycache__', '.pytest_cache', '.venv', '.idea', '.serena'}
+# `results` and `evals-spike` hold local eval transcripts
+SKIP_DIRS = {'.git', 'node_modules', '__pycache__', '.pytest_cache', '.venv', '.idea', '.serena', 'results', 'evals-spike'}
 
 
 def read(path) -> str:
@@ -1039,3 +1042,73 @@ def test_core_rules_and_workflow_skills_stay_stack_neutral():
         for f in (f for f in walk(ROOT / 'skills' / d) if f.suffix == '.md'):
             warns.extend(f'{msg} - workflow skills should stay stack-neutral' for msg in scan(f, prose=True))
     report([], warns)
+
+
+# ---------------- eval fixtures and cases (the runs themselves cost money; this does not) ----------------
+
+EVALS = ROOT / 'evals'
+FIXTURE_LOGS = {'typescript': ['lint', 'test', 'typecheck'],
+                'both': ['py-lint', 'py-test', 'ts-lint', 'ts-test', 'ts-typecheck']}
+needs_node = pytest.mark.skipif(not (shutil.which('node') and shutil.which('npm') and shutil.which('bash')),
+                                reason='node, npm or bash is not installed')
+
+
+def build_fixture(script, folder, *args):
+    return subprocess.run(['bash', str(script), *args], cwd=folder, capture_output=True, text=True)
+
+
+def test_the_committed_fixtures_are_what_build_py_writes():
+    spec = importlib.util.spec_from_file_location('eval_build', EVALS / 'fixtures' / 'build.py')
+    build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build)
+    for name, files in (('typescript', build.TYPESCRIPT), ('both', build.BOTH)):
+        on_disk = {p.relative_to(EVALS / 'fixtures' / name).as_posix(): read(p)
+                   for p in (EVALS / 'fixtures' / name).rglob('*') if p.is_file() and '__pycache__' not in p.parts}
+        assert on_disk == files, f'{name}: run python3 evals/fixtures/build.py'
+
+
+@needs_node
+@pytest.mark.parametrize('name', sorted(FIXTURE_LOGS))
+def test_every_command_of_a_fixture_passes_and_records_that_it_ran(tmp_path, name):
+    r = build_fixture(EVALS / 'fixtures' / 'make.sh', tmp_path, name, '--with-plan')
+    assert r.returncode == 0, r.stderr
+    commands = command_map(str(tmp_path))
+    assert commands, 'the fixture has no command map'
+    for task, command in commands.items():
+        done = subprocess.run(shlex.split(command), cwd=tmp_path, capture_output=True, text=True)
+        assert done.returncode == 0, f'{task}: {command}\n{done.stdout}{done.stderr}'
+    assert sorted(set(read(tmp_path / 'ran.log').split())) == FIXTURE_LOGS[name]
+    assert bool(gate_paths(str(tmp_path))) == (name == 'both')
+    branch = subprocess.run(['git', 'rev-parse', '--abbrev-ref', 'HEAD'], cwd=tmp_path, capture_output=True, text=True)
+    assert branch.stdout.strip() == 'feat/APP-1-greeting'
+    assert not subprocess.run(['git', 'status', '--porcelain'], cwd=tmp_path, capture_output=True, text=True).stdout
+
+
+def test_a_fixture_has_a_signed_plan_only_when_asked_and_never_overwrites_a_project(tmp_path):
+    plan = tmp_path / 'docs' / 'features' / 'APP-1' / 'plan.md'
+    assert build_fixture(EVALS / 'fixtures' / 'make.sh', tmp_path, 'typescript').returncode == 0
+    assert not plan.exists() and (plan.parent / 'spec.md').exists()
+    again = build_fixture(EVALS / 'fixtures' / 'make.sh', tmp_path, 'typescript', '--with-plan')
+    assert again.returncode == 1 and 'refusing' in again.stderr and not plan.exists()
+
+
+EVAL_CASES = sorted(p.parent.name for p in EVALS.glob('*/case.yaml'))
+
+
+def test_there_are_the_three_eval_cases():
+    assert EVAL_CASES == ['implement-both', 'implement-typescript', 'plan-typescript']
+
+
+@needs_node
+@pytest.mark.parametrize('case', EVAL_CASES)
+def test_an_eval_case_builds_its_fixture_and_grades_only_what_that_fixture_can_record(tmp_path, case):
+    text = read(EVALS / case / 'case.yaml')
+    assert 'scaffold_script: make.sh' in text and 'graders:\n  - name:' in text
+    assert 'ask nothing' in text and 'There is no remote' in text
+    r = build_fixture(EVALS / case / 'make.sh', tmp_path)
+    assert r.returncode == 0, r.stderr
+    name = 'both' if case.endswith('-both') else 'typescript'
+    logged = re.findall(r"path: ran\.log \}\n    pattern: '\^([\w-]+)\$'", text)
+    assert set(logged) <= set(FIXTURE_LOGS[name]), logged
+    assert (tmp_path / 'docs' / 'features' / 'APP-1' / 'plan.md').exists() == case.startswith('implement-')
+    assert bool(logged) == case.startswith('implement-')

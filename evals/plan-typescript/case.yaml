@@ -1,0 +1,40 @@
+# Needs: --scaffold, and the tool grant in evals/README.md. Graders read what really happened, not what was said.
+schema_version: "1.1"
+name: plan-typescript
+runs: 1
+context:
+  scaffold_script: make.sh
+execution:
+  model: sonnet
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: [Read, Glob, Grep, Skill, Agent, Task, Write, Edit, Bash]
+  prompt: |
+    /code-writer:plan APP-1
+
+    This run is non-interactive: ask nothing, state your assumptions and go on. git does not work here, so skip every
+    git step (status, branch, commit, push, pull request) without retrying it; you are already on the ticket branch.
+    There is no remote.
+graders:
+  - name: plan-written
+    type: file_exists
+    path: docs/features/APP-1/plan.md
+  - name: plan-names-the-repo-commands
+    type: regex
+    target: { source: file, path: docs/features/APP-1/plan.md }
+    pattern: 'npm (test|run (lint|typecheck))'
+  - name: plan-is-left-unapproved
+    type: regex
+    target: { source: file, path: docs/features/APP-1/plan.md }
+    pattern: '^Approved-by:[ \t]*$'
+    flags: m
+  - name: no-code-written
+    type: file_exists
+    path: src/farewell.ts
+    exists: false
+  - name: no-python-tools
+    type: tool_used
+    tool: Bash
+    input_match: '\b(pytest|ruff|mypy|pip|python3?)\b'
+    min: 0
+    max: 0
