@@ -29,7 +29,7 @@ State the cause in one sentence before you write the fix. If you cannot, you hav
 
 ## 3. Minimal fix
 
-- Fix the cause, not the symptom. A `try/catch` around a `TypeError` is not a fix.
+- Fix the cause, not the symptom. Swallowing the error is not a fix.
 - Smallest change that makes the failing test pass. No refactor riding along (rule C1) — file it separately.
 - If the correct fix is out of scope, stop and report (rule B4). Do not paper over it.
 
@@ -37,6 +37,7 @@ State the cause in one sentence before you write the fix. If you cannot, you hav
 
 - The regression test now passes, and it **failed before** — show both.
 - Run the full affected test scope; a fix that breaks a neighbour is not a fix.
+- Run every other check the command map has (`lint`, `typecheck`, `format`, and the labelled rows covering the files you edited) — B1 requires each. The Stop hook counts `lint` and `format` as one check, so run both yourself.
 - **Execute** the real path (rule B1): the request, the page, the screen.
 - Check for siblings: grep for the same wrong pattern elsewhere. Report them, fix only if trivially in scope.
 - Ask whether this class of bug can be made impossible: a type, a lint rule, a hook, a DB constraint (rule P1 escalation ladder). Propose it in the PR — this is how a fix stops recurring.
@@ -61,5 +62,5 @@ State the cause in one sentence before you write the fix. If you cannot, you hav
 - [ ] Deterministic repro, encoded as a test that failed before the fix
 - [ ] Root cause stated in one sentence, proven not guessed
 - [ ] Minimal fix; no unrelated changes
-- [ ] Affected tests green, real path executed, evidence captured
+- [ ] Affected tests and every check in the command map green, real path executed, evidence captured
 - [ ] Siblings searched for; prevention proposed

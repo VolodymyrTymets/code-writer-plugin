@@ -6,6 +6,7 @@ the command map in `CLAUDE.md`.
 ```markdown
 ### Verification
 - lint: `<lint command>` → 0 warnings, 0 errors
+- typecheck: `<typecheck command>` → 0 errors (only where the command map has the row; same for format)
 - tests: `<affected tests command>` → 34 passed, 0 failed (2 new)
 - executed: POST /v1/orders → 201, body: {"id":"ord_123","status":"PENDING"}
 - executed: POST /v1/orders with an empty cart → 422, code `CART_EMPTY`
