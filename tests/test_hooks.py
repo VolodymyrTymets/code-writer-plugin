@@ -1409,3 +1409,68 @@ def test_context_cost_follows_a_symlinked_rules_folder_once(tmp_path):
 
 def test_context_cost_of_a_repo_with_no_config_is_zero(tmp_path):
     assert context_cost(tmp_path) == (0, {})
+
+
+# ---------------- CI template: the bypass scan /setup installs ----------------
+
+def bypass_scan_script():
+    """The shell of the template's scan step, so the test runs what CI runs."""
+    lines = (PLUGIN / 'templates' / 'github' / 'workflows' / 'agent-checks.yml').read_text().split('\n')
+    start = next(i for i, line in enumerate(lines) if 'Scan the diff' in line)
+    assert lines[start + 1].strip() == 'run: |'
+    body = []
+    for line in lines[start + 2:]:
+        if line and not line.startswith(' ' * 10):
+            break
+        body.append(line[10:])
+    return '\n'.join(body).replace('${{ github.event.pull_request.base.ref }}', 'main')
+
+
+def scan(repo, file, line):
+    """Add one line to one file on a branch and run the scan with `bash -e`, the shell GitHub uses by default."""
+    _init_repo(repo)
+    _git(repo, 'remote', 'add', 'origin', '.')
+    _git(repo, 'switch', '-q', '-c', 'feat/x')
+    put(repo, file, line + '\n')
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-qm', 'change')
+    return subprocess.run(['bash', '-e', '-c', bypass_scan_script()], cwd=repo, capture_output=True, text=True)
+
+
+# WHY: the CI step is a bash script and runs on Linux; there is nothing to run it with where bash is missing.
+needs_bash = pytest.mark.skipif(os.name == 'nt' or shutil.which('bash') is None, reason='no bash')
+
+
+@needs_bash
+@pytest.mark.parametrize('file, line', [
+    ('src/a.ts', '// @ts-ignore'), ('web/src/a.tsx', '{/* @ts-ignore */}'), ('src/a.mts', '// @ts-nocheck'),
+    ('src/a.js', '/* eslint-disable */'), ('src/a.ts', '// eslint-disable-next-line no-console'),
+    ('src/a.cjs', 'run() // eslint-disable-line'), ('src/a.ts', '// biome-ignore lint/suspicious: x'),
+    ('src/a.test.ts', "it.skip('x', () => {})"), ('src/a.test.ts', "  test.only('x', fn)"),
+    ('src/a.test.ts', "describe.skip.each([1])('x', fn)"), ('src/a.test.ts', "it.todo('x')"),
+    ('e2e/a.spec.ts', "test.describe.only('x', fn)"), ('src/a.test.ts', "it.concurrent.skipIf(ci)('x', fn)"),
+    ('src/a.test.jsx', "xit('x', fn)"), ('src/a.test.ts', 'xdescribe("x", fn)'),
+    ('src/a.py', 'x = 1  # noqa'), ('tests/test_a.py', '@pytest.mark.skip'), ('ci.sh', 'git commit --no-verify'),
+])
+def test_the_ci_scan_fails_an_added_suppression_without_a_why(tmp_path, file, line):
+    r = scan(tmp_path, file, line)
+    assert r.returncode == 1 and line.strip() in r.stdout, f'{r.returncode} {r.stdout} {r.stderr}'
+
+
+@needs_bash
+def test_the_pull_request_that_adds_the_workflow_passes_its_own_scan(tmp_path):
+    workflow = (PLUGIN / 'templates' / 'github' / 'workflows' / 'agent-checks.yml').read_text().rstrip('\n')
+    r = scan(tmp_path, '.github/workflows/agent-checks.yml', workflow)
+    assert r.returncode == 0, f'{r.stdout} {r.stderr}'
+
+
+@needs_bash
+@pytest.mark.parametrize('file, line', [
+    ('src/a.ts', '// @ts-ignore WHY: vendor types are wrong, ABC-1'), ('src/a.ts', 'const n = items.skip(10)'),
+    ('src/a.ts', 'const s = it.skipped'), ('src/a.ts', '  fit(data: number[]) {'), ('src/a.ts', 'process.exit(1)'),
+    ('src/a.test.ts', '// @ts-expect-error a string is rejected'), ('docs/lint.md', 'Never add eslint-disable.'),
+    ('src/a.py', 'model.fit(x)  # then test.only the rest'), ('src/a.ts', 'export const a = 1'),
+])
+def test_the_ci_scan_passes_a_justified_or_unrelated_line(tmp_path, file, line):
+    r = scan(tmp_path, file, line)
+    assert r.returncode == 0, f'{r.stdout} {r.stderr}'
