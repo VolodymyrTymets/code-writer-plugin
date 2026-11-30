@@ -67,6 +67,11 @@ The Node formatter tests use stub binaries; the ruff test is skipped on a machin
 The CI template tests run the workflow's own scripts, and are skipped on a machine without `bash` (bypass scan) or
 `node` (evidence check).
 
+`tests/conftest.py` removes the variables a developer's shell could change a result with (`CLEARED_ENV`). The
+structure guard fails when a script in `bin/` reads one that is neither cleared nor listed as set by the tests.
+It also holds the expected `.claude/rules/` files for each stack answer, read from the instructions `/setup` follows:
+adding, dropping or renaming an exported file means updating that list too.
+
 The structure guard checks what review keeps missing: every export stays under the context ceiling, each stack layer is complete and path-scoped, every `{{PLACEHOLDER}}` in
 `rules/` is documented in `/setup`, no skill has a nested subdirectory, no hook names a payload field Claude Code does
 not send, and both write gates are wired for `Bash` and `mcp__.*`. A stack term in a **core hook** fails the build;
