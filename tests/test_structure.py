@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import PLUGIN as ROOT
+from conftest import CLEARED_ENV, PLUGIN as ROOT
 from lib.util import _BUCKET_BY_TASK, gate_paths, matches_any
 
 CORE_SKILLS = ['setup-project', 'feature', 'plan-feature', 'analyze-plan', 'develop-feature',
@@ -408,11 +408,18 @@ def test_setup_prose_asks_the_stack_before_copying_and_names_the_rerun_rules():
     report(fails)
 
 
-def export_manifest(stack: str) -> list:
-    """The `## Export manifest` bullet list of skills/setup-project/references/stack-<stack>.md."""
-    text = read(ROOT / 'skills' / 'setup-project' / 'references' / f'stack-{stack}.md')
+def reference_text(stack: str) -> str:
+    return read(ROOT / 'skills' / 'setup-project' / 'references' / f'stack-{stack}.md')
+
+
+def manifest_of(text: str) -> list:
     m = re.search(r'^## Export manifest\n(.*?)(?=^## |\Z)', text, re.M | re.S)
     return re.findall(r'^- `([^`]+)`', m.group(1), re.M) if m else []
+
+
+def export_manifest(stack: str) -> list:
+    """The `## Export manifest` bullet list of skills/setup-project/references/stack-<stack>.md."""
+    return manifest_of(reference_text(stack))
 
 
 def optional_files(stack: str) -> list:
@@ -462,6 +469,68 @@ def test_export_sets_for_python_typescript_and_both_do_not_overlap():
     if len(both) != len(set(both)):
         fails.append('the Both export set contains a file twice')
     report(fails)
+
+
+# ---------------- what lands in .claude/rules/ for each stack answer ----------------
+# /setup is a prompt, so there is no installer to run. These read the instructions it follows.
+
+def core_rules(skill: str) -> list:
+    """The files step 4 of /setup puts in .claude/rules/ whatever the stack."""
+    named = re.search(r'^2\. `\.claude/rules/` — (.+?) from `rules/core/`', skill, re.M)
+    assert named, 'SKILL.md step 4 item 2 no longer reads "`.claude/rules/` — `a` and `b` from `rules/core/`"'
+    templates = re.findall(r'^\d\. `\.claude/rules/([^`]+)` from `templates/`', skill, re.M)
+    files = re.findall(r'`([^`]+)`', named.group(1)) + templates
+    step = re.search(r'^## Step 4 —.*?(?=^## )', skill, re.M | re.S).group(0)
+    missed = set(re.findall(r'`\.claude/rules/([\w.-]+)`', step)) - set(files)
+    assert not missed, f'SKILL.md step 4 installs {missed} in words this test does not read'
+    return files
+
+
+def stack_rules(reference: str) -> list:
+    """A reference's manifest under installed names: renamed where a "`source` to `target`" bullet says so.
+    A `CLAUDE.*` file is appended to CLAUDE.md, so it is no rules file.
+    """
+    renamed = dict(re.findall(r'^- `([^`]+)` to `\.claude/rules/([^`]+)`', reference, re.M))
+    return [renamed.get(f, f.rsplit('/', 1)[1]) for f in manifest_of(reference)
+            if not f.rsplit('/', 1)[1].startswith('CLAUDE.')]
+
+
+def installed_rules(stacks, references=None) -> list:
+    references = references or {s: reference_text(s) for s in stacks}
+    skill = read(ROOT / 'skills' / 'setup-project' / 'SKILL.md')
+    return sorted(core_rules(skill) + [f for s in stacks for f in stack_rules(references[s])])
+
+
+CORE_INSTALLED = ['destructive-commands.txt', 'protected-paths.md', 'testing.md']
+INSTALLED = {
+    'python': ['destructive-commands.python.txt', 'protected-paths.python.md', 'python-core.md', 'python-tooling.md',
+               'testing-python.md'],
+    'typescript': ['destructive-commands.typescript.txt', 'protected-paths.typescript.md', 'testing-ts.md',
+                   'ts-core.md', 'ts-tooling.md'],
+}
+ANSWERS = [['python'], ['typescript'], ['python', 'typescript']]
+
+
+@pytest.mark.parametrize('stacks', ANSWERS, ids='+'.join)
+def test_each_stack_answer_installs_exactly_these_rule_files(tmp_path, stacks):
+    expected = sorted(CORE_INSTALLED + [f for s in stacks for f in INSTALLED[s]])
+    assert installed_rules(stacks) == expected
+    # the budget export also counts every optional framework file, the worst case, and no `.txt` file loads
+    optional = [path.rsplit('/', 1)[1] for s in stacks for path, _ in optional_files(s)]
+    budget = sorted(n[len('.claude/rules/'):] for n in build_export(ROOT, stacks, tmp_path) if n.startswith('.claude/rules/'))
+    assert budget == sorted([f for f in expected if f.endswith('.md')] + optional)
+
+
+@pytest.mark.parametrize('find, replace', [
+    ('- `rules/stack-python/python-core.md`\n',
+     '- `rules/stack-python/python-core.md`\n- `rules/stack-python/extra.md`\n'),
+    ('- `rules/stack-python/python-core.md`\n', ''),
+    ('to `.claude/rules/protected-paths.python.md`', 'to `.claude/rules/paths.python.md`'),
+], ids=['added', 'dropped', 'renamed'])
+def test_a_change_to_an_export_changes_the_installed_list(find, replace):
+    text = reference_text('python')
+    assert text.count(find) == 1
+    assert installed_rules(['python'], {'python': text.replace(find, replace)}) != installed_rules(['python'])
 
 
 # ---------------- context budget ----------------
@@ -565,6 +634,49 @@ def test_setup_reports_the_context_cost_with_a_script_that_exists():
     command = 'python3 "${CLAUDE_PLUGIN_ROOT}/bin/context-cost.py" .'
     assert command in read(ROOT / 'skills' / 'setup-project' / 'SKILL.md')
     assert all((ROOT / 'bin' / s).exists() for s in CORE_SCRIPTS)
+
+
+# ---------------- test isolation ----------------
+
+# Read by a script in bin/, and left alone by the test run for the reason given.
+SET_BY_TESTS = {
+    'CLAUDE_PROJECT_DIR': 'the runner sets it to the fixture repo',
+    'CLAUDE_PLUGIN_ROOT': 'the runner sets it to this checkout',
+    'HOME': 'the tests that depend on it set it',
+}
+ENV_READ = re.compile(r"""os\.environ(?:\.get\(|\[)\s*['"](\w+)['"]""")
+ENV_ACCESS = re.compile(r'\benviron\b|\bgetenv\b|\bexpandvars\b')
+HOME_READ = re.compile(r'\bexpanduser\(|\bPath\.home\(')   # reads HOME without naming it
+
+
+def env_reads(text):
+    """(names read from the environment, how many accesses name nothing)."""
+    names = ENV_READ.findall(text)
+    home = {'HOME'} if HOME_READ.search(text) else set()
+    return set(names) | home, len(ENV_ACCESS.findall(text)) - len(names)
+
+
+def test_every_environment_variable_a_script_reads_is_cleared_or_set_by_the_tests():
+    fails = []
+    for script in sorted((ROOT / 'bin').rglob('*.py')):
+        names, unnamed = env_reads(read(script))
+        if unnamed:
+            fails.append(f'{rel(script)} reads the environment in a way this test cannot name: use os.environ.get(\'NAME\')')
+        fails.extend(f'{rel(script)} reads {n}: add it to CLEARED_ENV in tests/conftest.py, or to SET_BY_TESTS with the reason'
+                     for n in sorted(names - set(CLEARED_ENV) - set(SET_BY_TESTS)))
+    report(fails)
+
+
+@pytest.mark.parametrize('line, expected', [
+    ("os.environ.get('npm_config_user_agent')", ({'npm_config_user_agent'}, 0)),
+    ('os.environ["COREPACK_HOME"]', ({'COREPACK_HOME'}, 0)),
+    ('os.environ.get(name)', (set(), 1)),
+    ("os.getenv('X')", (set(), 1)),
+    ('os.path.expanduser(p)', ({'HOME'}, 0)),
+    ('Path.home() / name', ({'HOME'}, 0)),
+])
+def test_the_environment_collector_names_a_read_or_counts_it_as_unnamed(line, expected):
+    assert env_reads(line) == expected
 
 
 # ---------------- hooks wiring ----------------
