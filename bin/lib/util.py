@@ -499,45 +499,116 @@ def expand_home(segment: str, command: str) -> str:
     return _HOME_WORD.sub(written_out, segment)
 
 
+def _joined(cwd: str, f: str) -> str:
+    if not f or f.startswith('/') or not cwd:
+        return f
+    return re.sub(r'/+$', '', cwd) + '/' + f
+
+
+def _program_writes(words: list):
+    """(program, the paths it writes) for one command's words. For `cd` the path is where it goes."""
+    i = 0
+    while i < len(words) and _ASSIGN.match(words[i]):
+        i += 1
+    if _WRAPPER.fullmatch(words[i] if i < len(words) else ''):
+        i += 1
+    prog = (words[i] if i < len(words) else '').split('/')[-1]
+    rest = words[i + 1:]
+    operands = [a for a in rest if not a.startswith('-')]
+    if prog == 'cd':
+        return prog, operands[:1]
+    if prog == 'tee':
+        return prog, operands
+    if re.fullmatch(r'cp|mv|install|rsync', prog) and len(operands) >= 2:
+        return prog, operands[-1:]
+    if re.fullmatch(r'sed|perl|ruby|gsed', prog) and any(_INPLACE_FLAG.match(a) for a in rest):
+        return prog, operands[1:]
+    return prog, []
+
+
+def _word_value(raw: str, command: str) -> str:
+    """One shell word as the program receives it: quotes and escapes removed, the home folder written out."""
+    # spaces are masked so that a path with one still reads as a single word
+    if not re.search(r'["\']', raw):
+        raw = raw.replace('\\ ', ' ')   # unquoted, `\ ` is a space; inside quotes the backslash is part of the name
+    masked = expand_home(raw.replace(' ', '\0'), command)
+    try:
+        return ''.join(shlex.split(masked)).replace('\0', ' ')
+    except ValueError:
+        return raw
+
+
+def _whole_word_targets(command: str) -> list:
+    """The write targets read word by word, so that a quoted or escaped path stays one path. Heredoc bodies are
+    data and are stepped over. An unbalanced quote ends the reading: what was found until then stands.
+    """
+    command = command.replace('\\\n', '')
+    out, words, heredocs = [], [], []
+    cwd, redirect, at = '', '', 0     # redirect: the operator whose word comes next
+    while True:
+        m = _SHELL.match(command, at)
+        kind = m.lastgroup if m else 'end'
+        if kind == 'word':
+            word = _word_value(m.group(), command)
+            if redirect == '<<':
+                if word != '-':       # `<<- END`
+                    heredocs.append(word.lstrip('-'))
+                    redirect = ''
+            elif redirect:
+                # `>&2` and `>&-` move a stream, they write no file
+                if '>' in redirect and not (redirect.endswith('&') and re.fullmatch(r'\d+|-', word)):
+                    out.append(_joined(cwd, word))
+                redirect = ''
+            elif not (m.group().isdigit() and command[m.end():m.end() + 1] in ('<', '>')):   # not the 2 of `2>`
+                words.append(word)
+        elif kind == 'redirect' and not set('()') & set(m.group()):
+            redirect = m.group()
+        elif kind in ('end', 'redirect'):   # a parenthesis also ends a command
+            prog, paths = _program_writes(words)
+            if prog == 'cd':
+                cwd = paths[0] if paths else ''
+            else:
+                out.extend(_joined(cwd, f) for f in paths)
+            words, redirect = [], ''
+            if m and heredocs and '\n' in m.group():
+                at = m.start() + m.group().index('\n') + 1
+                while heredocs and at < len(command):
+                    end = command.find('\n', at)
+                    end = len(command) if end < 0 else end
+                    if command[at:end].lstrip('\t') == heredocs[0]:
+                        heredocs.pop(0)
+                    at = end + 1
+                continue
+        if not m:
+            return out
+        at = m.end()
+
+
 def bash_write_targets(command: str = '') -> list:
     """The paths a shell command is about to write. Deliberately not exhaustive, and it cannot be: a script
     can write a file any way it likes. It covers the forms an agent actually reaches for - a redirection,
     `tee`, an in-place editor, a copy or a move - so that the protected-path rule is not simply absent from
     the shell (review A5). `cd x && ...` is followed, because in a monorepo that is how the agent gets to
     the file. Anything subtler stays a matter for review, and the README says so.
+
+    Two readings are joined. The first splits the raw text, which also catches what sits in a string or a
+    heredoc. The second reads whole words, which catches quoted and escaped paths. Neither removes a path
+    the other found.
     """
     out: list = []
     cwd = ''
-
-    def at(f):
-        if not f or f.startswith('/') or not cwd:
-            return f
-        return re.sub(r'/+$', '', cwd) + '/' + f
-
     for seg in segments(command):
         seg = expand_home(seg, command)
         # `> file` and `>> file`, but not `2>&1` or `>&2`
         for m in _REDIRECT.finditer(seg):
-            out.append(at(m.group(2)))
-        raw = [_QUOTE_ENDS.sub('', a) for a in seg.strip().split()]
-        i = 0
-        while i < len(raw) and _ASSIGN.match(raw[i]):
-            i += 1
-        if _WRAPPER.fullmatch(raw[i] if i < len(raw) else ''):
-            i += 1
-        prog = (raw[i] if i < len(raw) else '').split('/')[-1]
-        rest = raw[i + 1:]
-        operands = [a for a in rest if not a.startswith('-')]
+            out.append(_joined(cwd, m.group(2)))
+        prog, paths = _program_writes([_QUOTE_ENDS.sub('', a) for a in seg.strip().split()])
         if prog == 'cd':
-            cwd = operands[0] if operands else ''
-            continue
-        if prog == 'tee':
-            out.extend(at(o) for o in operands)
-        elif re.fullmatch(r'cp|mv|install|rsync', prog) and len(operands) >= 2:
-            out.append(at(operands[-1]))
-        elif re.fullmatch(r'sed|perl|ruby|gsed', prog) and any(_INPLACE_FLAG.match(a) for a in rest):
-            out.extend(at(o) for o in operands[1:])
-    return [x for x in out if x]
+            cwd = paths[0] if paths else ''
+        else:
+            out.extend(_joined(cwd, f) for f in paths)
+    out.extend(_whole_word_targets(str(command or '')))
+    return list(dict.fromkeys(x for x in out if x))
 
 
 # The built-in tools that write a file. Unlike the MCP side this set is finite and known, so it is listed

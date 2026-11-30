@@ -111,6 +111,9 @@ All three also skip the message of `git commit` and `git tag` (`-m`, `--message`
 `gh issue`, so `git commit -m "why --no-verify is blocked"` is accepted. The text is still read when the line holds a
 heredoc or command substitution, or when a redirection comes before the message.
 
+**Quoted paths.** A quoted or escaped shell word is read as one path, so `> "my dir/.env"` and `> "api"/.env` are
+checked as the shell writes them. Heredoc bodies are also still read as text, so a redirection mentioned in one can block.
+
 **Home folder in a path.** For shell writes, the path guard writes out `$HOME`, `${HOME}` and `~/` where the shell
 would, so a file elsewhere under your home folder is not judged as a repo path. It writes out no other variable, and not
 `$HOME` when the rest of the word holds a variable or a glob, or when the command sets `HOME`. A path with an unresolved

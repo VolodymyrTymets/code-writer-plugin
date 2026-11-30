@@ -37,6 +37,10 @@ and loads only when a test file is touched. Copy it to `.claude/rules/testing.md
 file there, keep yours and check that rules 3, 5 and 12 still say what the citations expect (reproduce before fixing
 and never mock the unit under test; deterministic, no re-running a flaky test; assert on values).
 
+**Quoted paths no longer slip past the path guard.** `echo x > "my dir/.env"` was not seen as a write, and in
+`> "api"/.env` only `api` was checked. Quoted and escaped words are now read as one path, also after `2>`, `&>` and `>|`,
+which the plan guard and the definition-of-done gate see too. No file needs to change.
+
 **`$HOME` and `~` are read as the home folder.** A shell write to `"$HOME/elsewhere/.env"` is no longer blocked as if
 it were inside the repo, and `"$HOME"/path/to/repo/.env`, which passed unchecked, is now blocked. Other variables are
 not resolved: such a path is still blocked when it looks protected, and the message says to spell it out. No file needs
