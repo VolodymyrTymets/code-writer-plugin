@@ -67,8 +67,9 @@ The Node formatter tests use stub binaries; the ruff test is skipped on a machin
 The CI template tests run the workflow's own scripts, and are skipped on a machine without `bash` (bypass scan) or
 `node` (evidence check).
 
-`tests/conftest.py` removes the variables a developer's shell could change a result with (`CLEARED_ENV`). The
-structure guard fails when a script in `bin/` reads one that is neither cleared nor listed as set by the tests.
+`tests/conftest.py` removes the shell variables known to change a result (`CLEARED_ENV`, including the ones git
+lists as naming a repository). The structure guard fails when a script in `bin/` reads one that is neither cleared
+nor listed as set by the tests. It sees the scripts' own reads, not those of programs they start.
 It also holds the expected `.claude/rules/` files for each stack answer, read from the instructions `/setup` follows:
 adding, dropping or renaming an exported file means updating that list too.
 

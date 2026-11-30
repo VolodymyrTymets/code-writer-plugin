@@ -479,7 +479,11 @@ def core_rules(skill: str) -> list:
     named = re.search(r'^2\. `\.claude/rules/` — (.+?) from `rules/core/`', skill, re.M)
     assert named, 'SKILL.md step 4 item 2 no longer reads "`.claude/rules/` — `a` and `b` from `rules/core/`"'
     templates = re.findall(r'^\d\. `\.claude/rules/([^`]+)` from `templates/`', skill, re.M)
-    return re.findall(r'`([^`]+)`', named.group(1)) + templates
+    files = re.findall(r'`([^`]+)`', named.group(1)) + templates
+    step = re.search(r'^## Step 4 —.*?(?=^## )', skill, re.M | re.S).group(0)
+    missed = set(re.findall(r'`\.claude/rules/([\w.-]+)`', step)) - set(files)
+    assert not missed, f'SKILL.md step 4 installs {missed} in words this test does not read'
+    return files
 
 
 def stack_rules(reference: str) -> list:
@@ -642,12 +646,14 @@ SET_BY_TESTS = {
 }
 ENV_READ = re.compile(r"""os\.environ(?:\.get\(|\[)\s*['"](\w+)['"]""")
 ENV_ACCESS = re.compile(r'\benviron\b|\bgetenv\b|\bexpandvars\b')
+HOME_READ = re.compile(r'\bexpanduser\(|\bPath\.home\(')   # reads HOME without naming it
 
 
 def env_reads(text):
     """(names read from the environment, how many accesses name nothing)."""
     names = ENV_READ.findall(text)
-    return set(names), len(ENV_ACCESS.findall(text)) - len(names)
+    home = {'HOME'} if HOME_READ.search(text) else set()
+    return set(names) | home, len(ENV_ACCESS.findall(text)) - len(names)
 
 
 def test_every_environment_variable_a_script_reads_is_cleared_or_set_by_the_tests():
@@ -666,6 +672,8 @@ def test_every_environment_variable_a_script_reads_is_cleared_or_set_by_the_test
     ('os.environ["COREPACK_HOME"]', ({'COREPACK_HOME'}, 0)),
     ('os.environ.get(name)', (set(), 1)),
     ("os.getenv('X')", (set(), 1)),
+    ('os.path.expanduser(p)', ({'HOME'}, 0)),
+    ('Path.home() / name', ({'HOME'}, 0)),
 ])
 def test_the_environment_collector_names_a_read_or_counts_it_as_unnamed(line, expected):
     assert env_reads(line) == expected
