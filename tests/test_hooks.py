@@ -1458,6 +1458,13 @@ def test_the_ci_scan_fails_an_added_suppression_without_a_why(tmp_path, file, li
 
 
 @needs_bash
+def test_the_pull_request_that_adds_the_workflow_passes_its_own_scan(tmp_path):
+    workflow = (PLUGIN / 'templates' / 'github' / 'workflows' / 'agent-checks.yml').read_text().rstrip('\n')
+    r = scan(tmp_path, '.github/workflows/agent-checks.yml', workflow)
+    assert r.returncode == 0, f'{r.stdout} {r.stderr}'
+
+
+@needs_bash
 @pytest.mark.parametrize('file, line', [
     ('src/a.ts', '// @ts-ignore WHY: vendor types are wrong, ABC-1'), ('src/a.ts', 'const n = items.skip(10)'),
     ('src/a.ts', 'const s = it.skipped'), ('src/a.ts', '  fit(data: number[]) {'), ('src/a.ts', 'process.exit(1)'),

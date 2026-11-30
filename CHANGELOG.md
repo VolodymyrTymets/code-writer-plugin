@@ -20,7 +20,8 @@ project by the root's manager. No file needs to change.
 `.github/workflows/agent-checks.yml` matched only Python suppressions and `--no-verify`. It now also fails a pull
 request that adds `@ts-ignore`, `@ts-nocheck`, `eslint-disable`, `biome-ignore`, `.only`, `.skip`, `.skipIf`,
 `.runIf`, `.todo`, `.fixme`, `xit`, `xtest` or `xdescribe` to a JavaScript or TypeScript file without `WHY:` on the same
-line. Copy `templates/github/workflows/agent-checks.yml` over yours, keeping any changes you made to it.
+line. Copy `templates/github/workflows/agent-checks.yml` over yours, keeping any changes you made to it. A pull request
+that adds the workflow also no longer fails its own scan.
 
 **Set-up repos get stricter.** The protected-paths guard used to read only the first two blocks of a file, so entries
 `/setup` had appended below them (the Python ones) were ignored. They are now enforced. Unlabelled additions placed

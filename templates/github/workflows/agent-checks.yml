@@ -39,7 +39,7 @@ jobs:
           base="origin/${{ github.event.pull_request.base.ref }}"
           git fetch -q origin "${{ github.event.pull_request.base.ref }}"
           added() { git diff "$base"...HEAD --unified=0 -- "$@" | grep -E '^\+' | grep -v '^+++' || true; }
-          patterns='# noqa|# type: ignore|# pyright: ignore|# pylint: disable|# fmt: off|@pytest\.mark\.(skip|skipif|xfail)|pytest\.(skip|xfail)\(|--no-verify'
+          patterns='# noqa|# type: ignore|# pyright: ignore|# pylint: disable|# fmt: off|@pytest\.mark\.(skip|skipif|xfail)|pytest\.(skip|xfail)\(|--no-verify' # WHY: the pattern list itself, not a bypass
           # JavaScript and TypeScript files only: these words are ordinary text or code elsewhere
           js_patterns='@ts-ignore|@ts-nocheck|eslint-disable|biome-ignore'
           js_patterns+='|(^|[^[:alnum:]_])(it|test|describe|suite)(\.[[:alpha:]]+)*\.(only|skip|skipIf|runIf|todo|fixme)([^[:alnum:]_]|$)'
