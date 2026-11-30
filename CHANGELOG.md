@@ -10,6 +10,12 @@ needs [uv](https://docs.astral.sh/uv/getting-started/installation/) installed. T
 because 2.x replaces the separate tools with `serena_repl`, which runs arbitrary Python past the path and plan guards.
 If you run Serena 2.x from your own config, those guards do not cover its writes.
 
+**Repos with projects in subfolders get stricter.** The dependency guard now blocks the wrong manager when it is only
+declared below the root (`yarn add` at the root of a repo whose only app uses npm), in a Python subfolder
+(`cd api && poetry add`) and behind a directory flag (`yarn --cwd client add`, `poetry -C api add`). The Python side now
+reads the command's folder and its parents instead of the root only, and no longer judges a command run outside the
+project by the root's manager. No file needs to change.
+
 **Set-up repos get stricter.** The protected-paths guard used to read only the first two blocks of a file, so entries
 `/setup` had appended below them (the Python ones) were ignored. They are now enforced. Unlabelled additions placed
 after the ask-first list now ask for confirmation. No file needs to change for this.

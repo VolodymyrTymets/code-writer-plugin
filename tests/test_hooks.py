@@ -1039,7 +1039,7 @@ def test_a_subfolder_app_is_judged_by_its_own_lockfile(tmp_path):
         blocked(repo, command, 'ts-tooling-1')
     blocked(repo, 'npm ci', 'ts-tooling-1', cwd=str(repo / 'web'))
     allowed_silently(repo, 'cd web && yarn install')
-    allowed_silently(repo, 'npm ci')                        # the root declares nothing
+    blocked(repo, 'npm ci', 'ts-tooling-1')                 # the only app below declares yarn
     allowed_silently(repo, 'cd / && npm ci')                # outside the project
 
 
@@ -1127,6 +1127,76 @@ def test_a_question_never_hides_a_later_block(tmp_path):
     blocked(repo, 'pnpm add x && poetry install', 'py-tooling-1')
     both = guard(repo, '.venv/bin/pip install x && pnpm add y')
     assert both.code == 0 and 'pip install x' in both.out and 'pnpm add y' in both.out
+
+
+# ---------------- stack layer: projects in subfolders ----------------
+
+
+def two_folder_repo(path):
+    """An npm client and a uv API, with nothing declared at the root."""
+    node_repo(path, 'npm', folder='client')
+    (path / 'api').mkdir()
+    (path / 'api' / 'pyproject.toml').write_text('[project]\nname = "api"\n')
+    (path / 'api' / 'uv.lock').write_text('')
+    return path
+
+
+@pytest.mark.parametrize('command, rule', [
+    ('yarn add x', 'ts-tooling-1'), ('pnpm install', 'ts-tooling-1'), ('poetry add x', 'py-tooling-1'),
+    ('pipenv install', 'py-tooling-1'), ('cd client && yarn add x', 'ts-tooling-1'),
+    ('cd api && poetry add x', 'py-tooling-1'), ('(cd api && pipenv install)', 'py-tooling-1'),
+    ('yarn --cwd client add x', 'ts-tooling-1'), ('yarn --cwd=client add x', 'ts-tooling-1'),
+    ('bun add --cwd client x', 'ts-tooling-1'), ('pnpm -C client add x', 'ts-tooling-1'),
+    ('pnpm --dir=client install', 'ts-tooling-1'), ('poetry -C api add x', 'py-tooling-1'),
+    ('poetry --directory=api install', 'py-tooling-1'), ('poetry add x --project api', 'py-tooling-1'),
+    ('npm i -g x', 'ts-tooling-2'), ('npm install --force', 'ts-tooling-2'),
+])
+def test_a_two_folder_repo_blocks_the_wrong_manager_in_both_ecosystems(tmp_path, command, rule):
+    blocked(two_folder_repo(tmp_path), command, rule)
+
+
+@pytest.mark.parametrize('command', [
+    'npm ci', 'uv sync', 'cd client && npm ci', 'cd api && uv sync', 'npm --prefix client ci', 'npm -C client ci',
+    'uv --directory api sync', 'uv sync --project=api', 'cd / && yarn add x', 'cd /tmp && poetry install',
+    'yarn --cwd /tmp/elsewhere add x', 'poetry -C /tmp/elsewhere install',
+])
+def test_a_two_folder_repo_allows_each_folders_own_manager(tmp_path, command):
+    allowed_silently(two_folder_repo(tmp_path), command)
+
+
+@pytest.mark.parametrize('command', ['uv --directory api add x', 'npm --prefix client install x'])
+def test_a_directory_flag_does_not_hide_a_new_runtime_dependency(tmp_path, command):
+    r = guard(two_folder_repo(tmp_path), command)
+    assert r.code == 0 and '"permissionDecision":"ask"' in r.out, f'{command}: {r.code} {r.out} {r.err}'
+
+
+def test_two_apps_with_different_managers_are_each_accepted_at_the_root(tmp_path):
+    repo = node_repo(node_repo(tmp_path, 'yarn', folder='apps/web'), 'pnpm', folder='apps/admin')
+    for command in ('yarn install', 'pnpm install'):
+        allowed_silently(repo, command)
+    blocked(repo, 'npm ci', 'ts-tooling-1')
+    blocked(repo, 'cd apps/web && pnpm install', 'ts-tooling-1')
+
+
+def test_dependency_and_hidden_folders_declare_nothing(tmp_path):
+    for folder in ('node_modules/dep', '.cache/x', 'venv/lib'):
+        node_repo(tmp_path, 'yarn', folder=folder)
+    allowed_silently(tmp_path, 'npm ci')
+
+
+def test_a_root_project_without_a_declared_manager_is_not_judged_by_its_subfolders(tmp_path):
+    (tmp_path / 'pyproject.toml').write_text('[project]\nname = "t"\n')
+    (tmp_path / 'docs').mkdir()
+    (tmp_path / 'docs' / 'requirements.txt').write_text('')
+    allowed_silently(tmp_path, 'uv sync')
+
+
+def test_a_bare_requirements_file_in_a_subfolder_does_not_outrank_a_lockfile_above(tmp_path):
+    (tmp_path / 'uv.lock').write_text('')
+    (tmp_path / 'docs').mkdir()
+    (tmp_path / 'docs' / 'requirements.txt').write_text('')
+    allowed_silently(tmp_path, 'cd docs && uv sync')
+    blocked(tmp_path, 'cd docs && poetry install', 'py-tooling-1')
 
 
 # ---------------- stack layer: TypeScript formatter ----------------

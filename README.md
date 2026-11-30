@@ -162,10 +162,15 @@ over-the-air updates and commands that drop database contents.
 
 The same two hooks serve this layer, each command judged only by its own ecosystem:
 
-- `guard-dependency-manager` takes the manager (npm, pnpm, yarn, bun) from `packageManager`, otherwise from the lockfile,
-  in the command's folder or a parent (`cd web && …` is followed). It applies wherever there is a `package.json` or a
-  Node lockfile, whatever the `Stacks:` line says. Lockfiles of two managers and no `packageManager` means no
-  wrong-manager block. Directory flags (`--prefix`, `-C`, `--dir`, `--cwd`) are not followed.
+- `guard-dependency-manager` takes the Node manager (npm, pnpm, yarn, bun) from `packageManager`, otherwise from the
+  lockfile, and the Python one from a lockfile or tool table, otherwise from a requirements file. It reads the command's
+  folder and its parents. `cd web && …` and directory flags are followed (npm `--prefix`/`-C`, pnpm `--dir`/`-C`, yarn
+  and bun `--cwd`, uv `--directory`/`--project`, poetry `-C`/`--directory`/`-P`/`--project`). When no folder up to the
+  root holds a project of that ecosystem, it reads the folders up to two levels down and blocks a manager none of them
+  declares. A root with its own `package.json` or `pyproject.toml` and no declared manager is not judged by its
+  subfolders. It applies whatever the `Stacks:` line says. Lockfiles of two Node managers in one folder and no
+  `packageManager` means no wrong-manager block. A command outside the project, and a folder given as a shell variable,
+  are not resolved.
 - `format-changed` formats an edited `.ts`, `.tsx`, `.mts` or `.cts` file with prettier (a config file or a `prettier`
   key in `package.json`) or biome (a `formatter` block in `biome.json` or `biome.jsonc`), only from
   `node_modules/.bin`. Both declared, neither declared or not installed means nothing happens.
