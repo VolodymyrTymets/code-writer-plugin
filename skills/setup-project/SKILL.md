@@ -98,7 +98,7 @@ Do not leave templates empty — an empty doc is worse than none, because the ag
 - Measure what every session will now load, and keep the output for step 7: `python3 "${CLAUDE_PLUGIN_ROOT}/bin/context-cost.py" .`. It lists `CLAUDE.md`, the files it imports and the rule files without `paths:`. It reports, it does not pass or fail.
 - The hooks fire: try a write to a protected path and confirm it is blocked; confirm the definition-of-done gate can read the command map (it quotes your commands back when it blocks).
 - The deny list is live, not merely written. The check that counts is behavioural: reading a `.env` in this repo must be refused, and reading `.env.example` must still work. Then run `claude doctor`: under **Invalid settings** it names any rule Claude Code rejected, with the file, the key and the reason. It does not print the rules that were accepted, and it does not catch every bad one (a deny rule naming a tool that does not exist was not reported), so treat it as a way to find a broken rule, never as proof that the rest are in force.
-- MCP servers connect (`/mcp`).
+- MCP servers connect (`/mcp`). `context7` needs `npx` and `serena` needs `uvx`: if either is not on `PATH`, say so in step 7. A first Serena start downloads it and can time out, so reconnect once before reporting a failure.
 
 ## Step 7 — Hand over
 

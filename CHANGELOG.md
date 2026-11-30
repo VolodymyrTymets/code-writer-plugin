@@ -4,6 +4,12 @@ Format: **Deleted** first — a smaller plugin each release is the goal.
 
 ## Unreleased
 
+**Manual step for set-up repos: Serena never started.** `.mcp.json` launched it from `serena-mcp`, an npm package that
+does not exist. Replace the `serena` entry in your repo's `.mcp.json` with the one in `mcp/base.json`. Each developer
+needs [uv](https://docs.astral.sh/uv/getting-started/installation/) installed. The new entry pins Serena to 1.7.0,
+because 2.x replaces the separate tools with `serena_repl`, which runs arbitrary Python past the path and plan guards.
+If you run Serena 2.x from your own config, those guards do not cover its writes.
+
 **Set-up repos get stricter.** The protected-paths guard used to read only the first two blocks of a file, so entries
 `/setup` had appended below them (the Python ones) were ignored. They are now enforced. Unlabelled additions placed
 after the ask-first list now ask for confirmation. No file needs to change for this.

@@ -15,6 +15,11 @@ Maintaining the plugin itself? See [CONTRIBUTING.md](CONTRIBUTING.md).
   Windows `python3` must resolve to a real interpreter
 - A git repository. If branch names carry a ticket (`feat/ABC-142-export`), the plan gate and the session
   briefing read it from there
+- For the MCP servers in the `.mcp.json` that `/setup` writes, on each developer's machine: Node.js (`npx`, for
+  context7) and [uv](https://docs.astral.sh/uv/getting-started/installation/) (`uvx`, for Serena). Serena itself needs
+  no install step: `uvx` fetches `serena-agent` on first run. The hooks work without either
+- Serena is pinned to 1.7.0. Do not raise it to 2.x: that line replaces the separate tools with one that runs
+  arbitrary Python, which the protected-path and plan-approval guards cannot inspect
 
 ## Quick start
 
