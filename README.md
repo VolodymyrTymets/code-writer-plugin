@@ -111,6 +111,11 @@ All three also skip the message of `git commit` and `git tag` (`-m`, `--message`
 `gh issue`, so `git commit -m "why --no-verify is blocked"` is accepted. The text is still read when the line holds a
 heredoc or command substitution, or when a redirection comes before the message.
 
+**Home folder in a path.** For shell writes, the path guard writes out `$HOME`, `${HOME}` and `~/` where the shell
+would, so a file elsewhere under your home folder is not judged as a repo path. It writes out no other variable, and not
+`$HOME` when the rest of the word holds a variable or a glob, or when the command sets `HOME`. A path with an unresolved
+variable is still judged as written, so `"$D/.env"` stays blocked: spell the path out.
+
 Protected branches default to `main master develop staging release`; set `CODE_WRITER_PROTECTED_BRANCHES=a,b,c` to change them.
 
 ## Configuring a repository

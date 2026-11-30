@@ -262,6 +262,46 @@ def test_the_dependency_guard_still_blocks_what_can_run(command):
     assert run_uv('guard-dependency-manager.py', bash(command)).code == 2, command
 
 
+# ---------------- a path written with the home folder (guard-protected-paths) ----------------
+
+def home_write(tmp_path, command, **env):
+    """The path guard in a repo that sits inside the home folder, as most do."""
+    home = tmp_path / 'home'
+    (home / 'repo').mkdir(parents=True)
+    return run_in(home / 'repo', 'guard-protected-paths.py', bash(command), {'HOME': str(home), **env})
+
+
+@pytest.mark.parametrize('command', [
+    'echo x > "$HOME/scratch/.env"', 'echo x > $HOME/scratch/.env', 'echo x >> "${HOME}/scratch/.env"',
+    'echo x >"$HOME"/scratch/.env', 'echo x > ~/scratch/.env', 'cp a "$HOME/scratch/.env"',
+    'echo x | tee "$HOME/scratch/.env"', 'cd "$HOME/scratch" && echo x > .env', "echo 'it' > $HOME/scratch/.env",
+])
+def test_a_secret_under_the_home_folder_but_outside_the_repository_is_not_a_repo_path(tmp_path, command):
+    r = home_write(tmp_path, command)
+    assert (r.code, r.out) == (0, ''), f'{command}: {r.code} {r.out} {r.err}'
+
+
+@pytest.mark.parametrize('command', [
+    'echo x > .env', 'echo x > "$HOME/repo/.env"', 'echo x > ~/repo/.env', 'cp a $HOME/scratch/../repo/.env',
+    'cd "$HOME/repo" && echo x > .env', 'echo x > "$HOME"/repo/.env',
+    # not expanded: the shell would not read these as the home folder, or the hook cannot know where they lead
+    "echo x > '$HOME/.env'", 'echo x > "\\$HOME/.env"', 'echo x > "~/.env"', 'echo x > "$HOMEDIR/.env"',
+    'echo x > "$HOME/$P/.env"', 'echo x > $HOME/*/.env', 'HOME=.; echo x > "$HOME/.env"',
+    'export HOME=src && echo x > $HOME/.env', 'D=/tmp/x; echo x > "$D/.env"',
+])
+def test_a_secret_that_is_or_may_be_in_the_repository_stays_blocked(tmp_path, command):
+    r = home_write(tmp_path, command)
+    assert r.code == 2 and 'C3' in r.err, f'{command}: {r.code} {r.out} {r.err}'
+
+
+def test_without_a_home_folder_the_variable_is_not_expanded(tmp_path):
+    assert home_write(tmp_path, 'echo x > "$HOME/scratch/.env"', HOME='').code == 2
+
+
+def test_the_block_says_when_a_variable_is_the_problem(tmp_path):
+    assert 'write the path out' in home_write(tmp_path, 'echo x > "$D/.env"').err
+
+
 # ---------------- guard-destructive (C4, C5) ----------------
 
 def test_guard_destructive_blocks_rm_rf_on_source_but_allows_build_and_cache_dirs():
