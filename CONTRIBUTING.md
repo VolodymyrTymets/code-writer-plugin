@@ -29,7 +29,7 @@ the core does not change.
 | `hooks/hooks.json` + `bin/` | 9 hooks, stdlib-only Python 3.9+; shared helpers in `bin/lib/util.py`. `bin/context-cost.py` is not a hook: it reports the lines a repo loads every session (see Context budget) |
 | `mcp/` | `base.json` — library docs (context7) and code navigation (serena) |
 | `templates/` | `docs/` templates, project `settings.json` (**the deny list lives here, not in the plugin**), PR template, CI checks (`github/workflows/agent-checks.yml`), `destructive-commands.txt`, and `stack-python/` and `stack-typescript/` destructive commands and `permissions-deny.json` (publish rules `/setup` merges into `settings.json`) |
-| `evals/` | skill eval cases for `claude plugin eval` — see `evals/README.md` |
+| `evals/` | three behaviour cases and two fixture repos for `claude plugin eval`, run by hand — see `evals/README.md` |
 | `tests/` | pytest: the hook behaviour suite (`test_hooks.py`) and the structure guard (`test_structure.py`) |
 
 A permission rule with a `*` before its end is written with spaces (`Bash(tool * verb *)`): seen on Claude Code
