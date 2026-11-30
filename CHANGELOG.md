@@ -37,6 +37,10 @@ and loads only when a test file is touched. Copy it to `.claude/rules/testing.md
 file there, keep yours and check that rules 3, 5 and 12 still say what the citations expect (reproduce before fixing
 and never mock the unit under test; deterministic, no re-running a flaky test; assert on values).
 
+**The git and dependency guards block less.** They let the same print-or-search lines through. All three command
+guards, the destructive one included, no longer read the message of `git commit` and `git tag` or the title and body
+of `gh pr` and `gh issue`. No file needs to change.
+
 **The destructive guard blocks less.** A line that only prints or searches, such as `grep -rn "helm push" docs/` or
 `echo "run terraform apply by hand"`, is no longer blocked when nothing on it can run the text. This covers the
 repo-declared patterns too. Heredocs, `python3 -c` and anything else that contains the text stay blocked, as intended

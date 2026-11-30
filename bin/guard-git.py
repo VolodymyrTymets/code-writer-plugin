@@ -2,14 +2,17 @@
 """H1 - git and PR discipline (rules A1-A4, A6). PreToolUse: Bash"""
 import re
 
-from lib.util import (read_payload, project_dir, segments, block, allow, current_branch,
-                      is_protected_branch, protected_branches, git)
+from lib.util import (read_payload, project_dir, segments, only_mentions, without_messages, block, allow,
+                      current_branch, is_protected_branch, protected_branches, git)
 
 p = read_payload()
 if p.get('tool_name') != 'Bash':
     allow()
 root = project_dir(p)
-cmds = segments((p.get('tool_input') or {}).get('command') or '')
+raw = str((p.get('tool_input') or {}).get('command') or '')
+if only_mentions(raw):
+    allow()
+cmds = segments(without_messages(raw))
 branch = current_branch(root)
 on_protected = is_protected_branch(branch)
 

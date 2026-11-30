@@ -5,9 +5,9 @@ Built-ins are ecosystem-neutral. Projects and stack packs add their own one-rege
 .claude/rules/destructive-commands.txt or destructive-commands.<label>.txt (e.g. a device-copy or publish command).
 """
 import re
-import shlex
 
-from lib.util import read_payload, project_dir, segments, extra_command_patterns, block, ask, allow
+from lib.util import (read_payload, project_dir, segments, only_mentions, without_messages, extra_command_patterns,
+                      block, ask, allow)
 
 p = read_payload()
 if p.get('tool_name') != 'Bash':
@@ -17,48 +17,11 @@ root = project_dir(p)
 SAFE_RM = re.compile(r'(dist|build|out|target|coverage|tmp|temp|\.cache|\.turbo|\.nx|node_modules|vendor|__pycache__|\.venv|\.pytest_cache|\.gradle)')
 extra = extra_command_patterns(root, 'destructive-commands')
 
-# programs that only print or search what they are given, and the options that make two of them do more
-ONLY_READ = {'echo', 'printf', 'grep', 'egrep', 'fgrep', 'rg', 'head', 'tail', 'wc', 'cat', 'cd'}
-ACTS = {'printf': ('-v',), 'rg': ('--pre', '--hostname-bin')}
-
-
-def only_mentions(line):
-    """True when nothing on the line can run what it mentions. Whatever is not understood here is False."""
-    # more lines (a heredoc), command substitution and $'...' quoting are not parsed, so they are not trusted
-    if re.search(r'[\n\r`]|\$[\'"({\[]', line):
-        return False
-    lexer = shlex.shlex(line, posix=True, punctuation_chars=True)
-    lexer.whitespace_split = True
-    lexer.commenters = ''   # shlex would also start a comment inside a word, where the shell does not
-    try:
-        tokens = list(lexer)
-    except ValueError:      # an unbalanced quote
-        return False
-    program, i = None, 0
-    while i < len(tokens):
-        t = tokens[i]
-        if t in (';', '&&', '||', '|'):
-            program = None
-        elif re.fullmatch(r'[();<>|&]+', t):
-            # the one redirection allowed throws output away or joins the two output streams
-            target = tokens[i + 1] if i + 1 < len(tokens) else ''
-            if not (t in ('>', '>>', '&>') and target == '/dev/null' or t == '>&' and target in ('1', '2')):
-                return False
-            i += 1
-        elif program is None:
-            if t not in ONLY_READ:
-                return False
-            program = t
-        elif t.startswith(ACTS.get(program, ())):
-            return False
-        i += 1
-    return bool(tokens)
-
-
 # checked on the whole command line, because segments() splits on the pipe that makes this dangerous
 raw = str((p.get('tool_input') or {}).get('command') or '')
 if only_mentions(raw):
     allow()
+raw = without_messages(raw)
 if re.search(r'(?:curl|wget|iwr|Invoke-WebRequest)[^|]*\|\s*(?:sudo\s+)?(?:sh|bash|zsh|python\d?|node|perl|ruby|iex)\b', raw, re.I):
     block('C4', 'piping a downloaded script straight into an interpreter.',
           'download it, read it, then run it deliberately - or install the tool from the platform package manager')

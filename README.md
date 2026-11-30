@@ -100,12 +100,16 @@ Every block names a rule ID and the allowed alternative. The common ones:
 | **py-tooling-1…3** — dependencies | A different installer than the repo declares, `pip install` outside a venv, `--break-system-packages`, deleting a lock or requirements file | Use the declared manager, install through `.venv/bin/pip` or an activated venv, change the declaration instead of deleting it. A new runtime dependency asks for confirmation |
 | **ts-tooling-1…3** — dependencies | A different Node manager than the repo declares, `--force`, `--legacy-peer-deps`, `--ignore-engines`, a global install, deleting a lockfile | Use the declared manager, add the tool to `devDependencies`, fix the conflict the install reports. A new runtime dependency asks for confirmation |
 
-**Mentioning a destructive command.** The destructive guard reads command text. It lets a mention through only when
-nothing on the line can run it: every command is `echo`, `printf`, `grep`, `egrep`, `fgrep`, `rg`, `head`, `tail`,
-`wc`, `cat` or `cd`, and the only redirection is to `/dev/null` or between output streams. Everything else that
-contains the text stays blocked, **on purpose**, including `python3 -c`, `bash -c`, a heredoc, a multi-line command,
-`$(…)` or backticks, a pipe into any other program and a redirection into a file. Also blocked: a quoted text holding
-`$(`, or ending in `$` (a `grep` anchor). To put such text in a file, use the editor's write tool.
+**Mentioning a blocked command.** The command guards (destructive, git, dependency) read command text. They let a
+mention through only when nothing on the line can run it: every command is `echo`, `printf`, `grep`, `egrep`, `fgrep`,
+`rg`, `head`, `tail`, `wc`, `cat` or `cd`, and the only redirection is to `/dev/null` or between output streams.
+Everything else that contains the text stays blocked, **on purpose**, including `python3 -c`, `bash -c`, a heredoc, a
+multi-line command, `$(…)` or backticks, a pipe into any other program and a redirection into a file. Also blocked: a
+quoted text holding `$(`, or ending in `$` (a `grep` anchor). To put such text in a file, use the editor's write tool.
+
+All three also skip the message of `git commit` and `git tag` (`-m`, `--message`) and the title and body of `gh pr` and
+`gh issue`, so `git commit -m "why --no-verify is blocked"` is accepted. The text is still read when the line holds a
+heredoc or command substitution, or when a redirection comes before the message.
 
 Protected branches default to `main master develop staging release`; set `CODE_WRITER_PROTECTED_BRANCHES=a,b,c` to change them.
 
