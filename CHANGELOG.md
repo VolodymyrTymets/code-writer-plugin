@@ -31,6 +31,12 @@ standard names (`UTF`, `ADR`, `RFC`, ...) do not count: edit `notTickets` if one
 needs no ticket; rule A5 in `CLAUDE.md` can say the same. The checks now also run again when the title or body is
 edited, so adding a ticket no longer needs a new push.
 
+**Manual step for set-up repos: add the testing rules.** `/setup`, `/write-tests`, `/fix-bug`, the `test-runner`
+agent and the Python testing rules referred to `rules/core/testing.md`, which was never in the plugin. It exists now
+and loads only when a test file is touched. Copy it to `.claude/rules/testing.md`; if your repo already has its own
+file there, keep yours and check that rules 3, 5 and 12 still say what the citations expect (reproduce before fixing
+and never mock the unit under test; deterministic, no re-running a flaky test; assert on values).
+
 **Set-up repos get stricter.** The protected-paths guard used to read only the first two blocks of a file, so entries
 `/setup` had appended below them (the Python ones) were ignored. They are now enforced. Unlabelled additions placed
 after the ask-first list now ask for confirmation. No file needs to change for this.
