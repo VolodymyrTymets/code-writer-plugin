@@ -837,8 +837,10 @@ def test_the_project_settings_template_denies_what_no_other_layer_blocks():
 
 # Publishing a package is language knowledge, so each stack ships its own rules and /setup merges them in.
 # The `*` forms catch what stands between the tool and the verb: `--workspace x`, `--directory x`, `workspace x npm`.
+# They are spelled with spaces: seen on Claude Code 2.1.332, `:*` is not a wildcard in a rule with an earlier `*`.
 STACK_DENY = {
-    stack: [f'{tool}{gap} {verb}' for tool, verb in verbs for gap in ('', ' *')]
+    stack: [f'Bash({rule})' for tool, verb in verbs
+            for rule in (f'{tool} {verb}:*', f'{tool} * {verb}', f'{tool} * {verb} *')]
     for stack, verbs in {
         'python': [('twine', 'upload'), ('uv', 'publish'), ('poetry', 'publish')],
         'typescript': [(tool, 'publish') for tool in ('npm', 'pnpm', 'yarn', 'bun')],
@@ -853,12 +855,20 @@ def test_every_known_stack_has_publish_deny_rules():
 @pytest.mark.parametrize('stack', sorted(STACK_DENY))
 def test_each_stack_ships_its_publish_deny_rules_and_setup_merges_them(stack):
     source = f'templates/stack-{stack}/permissions-deny.json'
-    assert json.loads(read(ROOT / source)) == {'permissions': {'deny': [f'Bash({c}:*)' for c in STACK_DENY[stack]]}}
+    assert json.loads(read(ROOT / source)) == {'permissions': {'deny': STACK_DENY[stack]}}
     assert source in export_manifest(stack)
     merge = [l for l in reference_text(stack).split('\n') if l.startswith('- Merge ') and f'`{source}`' in l]
     assert len(merge) == 1, f'references/stack-{stack}.md has no "- Merge ... `{source}` ..." instruction'
     for phrase in ('`.claude/settings.json`', 'only entries not already there', 'remove none', 'leave them in place'):
         assert phrase in merge[0], phrase
+
+
+def test_no_permission_rule_ends_in_colon_star_after_an_earlier_wildcard():
+    """Such a rule matches nothing and says nothing, so it looks like protection that is not there."""
+    templates = [ROOT / 'templates' / 'settings.project.json', *sorted(ROOT.glob('templates/stack-*/permissions-deny.json'))]
+    dead = [rule for f in templates for rules in json.loads(read(f))['permissions'].values() if isinstance(rules, list)
+            for rule in rules if re.match(r'^Bash\(.*\*.*:\*\)$', rule)]
+    assert dead == []
 
 
 def test_the_core_deny_list_names_no_package_publish_command():

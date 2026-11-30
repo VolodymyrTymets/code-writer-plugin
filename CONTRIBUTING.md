@@ -32,6 +32,10 @@ the core does not change.
 | `evals/` | skill eval cases for `claude plugin eval` — see `evals/README.md` |
 | `tests/` | pytest: the hook behaviour suite (`test_hooks.py`) and the structure guard (`test_structure.py`) |
 
+A permission rule with a `*` before its end is written with spaces (`Bash(tool * verb *)`): seen on Claude Code
+2.1.332, a closing `:*` is not a wildcard there, and the rule matches nothing without saying so. The tests compare
+strings, so try a new rule shape in a live session with a stand-in program on `PATH`.
+
 Skills are **flat on purpose**: nesting inside a plugin's `skills/` is not a documented Claude Code feature.
 The plugin's `rules/`, `templates/` and `mcp/` directories, by contrast, are not read by Claude Code at all — they
 are an inert library that `/setup` copies from.
