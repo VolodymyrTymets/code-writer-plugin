@@ -60,7 +60,7 @@ Dependency manager: **{{DEPENDENCY_MANAGER}}**. Runtime pinned by **{{RUNTIME_VE
 - **D4** Never invent an API. Verify library APIs with Context7 or the installed source; verify business rules in `docs/` or by asking.
 - **D5** Errors are never swallowed. No empty error handler, no empty value returned in place of an error.
 - **D6** Comments explain *why*. No commented-out code. No `TODO` without a ticket ID.
-- **D7** No hardcoded user-facing strings — i18n keys only.{{I18N_NOTE}}
+- **D7** Where the repo has i18n, no hardcoded user-facing strings: use its keys.{{I18N_NOTE}} Without i18n, write strings as the surrounding code does; do not add i18n unasked.
 - **D8** No secrets, tokens, PII or full request bodies in logs.
 
 ## E. Documentation

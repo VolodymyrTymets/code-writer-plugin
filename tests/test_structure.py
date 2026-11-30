@@ -362,6 +362,14 @@ def test_each_stack_reference_gives_a_gate_paths_line_the_hook_reads(tmp_path, s
     assert [f for f in edited if not matches_any(f, paths[label])] == []
 
 
+# A repo without i18n fills `{{I18N_NOTE}}` with nothing, and the rule must still be one it can follow.
+def test_rule_d7_asks_for_i18n_keys_only_where_the_repo_has_i18n():
+    template = read(ROOT / 'rules' / 'core' / 'CLAUDE.template.md')
+    d7 = next(l for l in template.split('\n') if l.startswith('- **D7**')).replace('{{I18N_NOTE}}', '')
+    assert d7.startswith('- **D7** Where the repo has i18n,') and 'Without i18n,' in d7
+    assert 'i18n keys only' not in d7
+
+
 def test_every_placeholder_in_the_rules_library_is_documented_in_setup():
     # every {{PLACEHOLDER}} in the rules library must be documented in /setup, or nothing fills it
     text = setup_text()
