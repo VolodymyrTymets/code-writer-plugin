@@ -841,6 +841,16 @@ def test_a_check_only_one_stack_has_is_asked_of_that_stack_alone(tmp_path, file,
     assert gate(tmp_path, [file], commands, ONE_STACK_CHECKS + GATE_PATHS) == missing
 
 
+# The limit /setup is told about: no plain row stands behind a labelled-only one.
+def test_narrowed_gate_paths_skip_a_labelled_only_check_for_a_file_outside_them(tmp_path):
+    narrowed = ONE_STACK_CHECKS + GATE_PATHS.replace('`**/*.{ts,tsx}`', '`client/**/*.{ts,tsx}`')
+    inside, outside = tmp_path / 'inside', tmp_path / 'outside'
+    inside.mkdir()
+    outside.mkdir()
+    assert 'typecheck (ts)  →  make types-ts' in gate(inside, ['client/a.ts'], [], narrowed)
+    assert not [l for l in gate(outside, ['shared/x.ts'], [], narrowed) if l.startswith('typecheck')]
+
+
 def test_without_gate_paths_a_labelled_check_with_no_plain_row_is_never_asked_for(tmp_path):
     asked = gate(tmp_path, ['a.py', 'a.tsx'], [], ONE_STACK_CHECKS)
     assert asked and not [line for line in asked if line.startswith(('typecheck', 'format'))]
@@ -1216,7 +1226,9 @@ def test_the_briefing_shows_every_runtime_pin_the_repo_has_and_stays_short(tmp_p
     assert len(r.out.split('\n')) <= 31, 'briefing must stay under 30 lines'
 
 
-def pins_shown(repo):
+def pins_shown(repo, set_up=True):
+    if set_up:
+        (repo / 'CLAUDE.md').touch()
     r = run_in(repo, 'session-context.py', {'hook_event_name': 'SessionStart', 'source': 'startup'})
     assert r.code == 0, r.err
     assert len(r.out.split('\n')) <= 31, r.out
@@ -1238,6 +1250,20 @@ def test_the_briefing_ignores_pins_in_dependency_hidden_and_deeper_folders(tmp_p
     for name in ['node_modules/a/.nvmrc', 'api/venv/.python-version', 'env/.nvmrc', '.cache/.nvmrc', 'a/b/c/.nvmrc']:
         put_pin(tmp_path, name)
     assert pins_shown(tmp_path)[0] == []
+
+
+def test_a_folder_that_is_no_project_is_not_scanned_below_its_root(tmp_path):
+    put_pin(tmp_path, '.nvmrc')
+    put_pin(tmp_path, 'someone-else/.nvmrc')
+    assert pins_shown(tmp_path, set_up=False)[0] == ['.nvmrc']
+
+
+def test_only_a_root_pin_binds_the_whole_session(tmp_path):
+    put_pin(tmp_path, '.nvmrc', '20\n')
+    put_pin(tmp_path, 'legacy/.nvmrc', '16\n')
+    lines = [l for l in pins_shown(tmp_path)[1].splitlines() if l.startswith('- runtime pinned by ')]
+    assert 'differs, stop' in lines[0] and 'work in' not in lines[0]
+    assert 'differs when you work in `legacy/`, stop' in lines[1]
 
 
 def test_many_pins_are_cut_off_and_counted(tmp_path):

@@ -6,7 +6,8 @@ Format: **Deleted** first — a smaller plugin each release is the goal.
 
 **Manual step for set-up repos with two stacks: label a check only one stack has.** A plain `typecheck` or `format`
 row is demanded of both stacks, so a change in one is sent to the other's check. Rename it in `CLAUDE.md` to
-`typecheck (ts)`, `format (py)` and the like, and keep the `Gate paths` lines: without them such a row is never asked for.
+`typecheck (ts)`, `format (py)` and the like. Then widen that stack's `Gate paths` line to all its files (for TypeScript
+`**/*.{ts,tsx,...}`, not `apps/web/**`): a file outside the globs is no longer asked for that check at all.
 
 **Optional manual step for set-up repos: rule D7.** It no longer asks for i18n keys in a repo that has no i18n. To get
 the new wording, copy the D7 line from `rules/core/CLAUDE.template.md` into your `CLAUDE.md`.

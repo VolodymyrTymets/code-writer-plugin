@@ -344,7 +344,8 @@ def test_every_labelled_command_row_setup_names_stays_in_its_plain_rows_bucket()
 def test_setup_labels_a_check_only_one_stack_has():
     step = next(l for l in read(ROOT / 'skills' / 'setup-project' / 'SKILL.md').split('\n')
                 if l.startswith('**Command map with two stacks.**'))
-    assert 'A check only one stack has' in step and '`typecheck (ts)`' in step and 'write both or neither' in step
+    assert 'A check only one stack has' in step and '`typecheck (ts)`' in step and 'not narrowed' in step
+    assert 'always write them' in step
     assert 'keeps its plain name' not in step
     for stack, label in [('python', 'py'), ('typescript', 'ts')]:
         assert f'`typecheck ({label})`' in reference_text(stack), stack
