@@ -1,0 +1,10 @@
+{
+  "name": "greeting",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "client:lint": "node client/tools/check.js lint",
+    "client:typecheck": "node client/tools/check.js typecheck",
+    "client:test": "node client/tools/check.js test && node --test \"client/test/*.test.ts\""
+  }
+}

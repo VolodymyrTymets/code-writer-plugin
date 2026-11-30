@@ -5,3 +5,6 @@ node_modules/
 __pycache__/
 .pytest_cache/
 .venv/
+
+# eval transcripts stay local
+evals/results/
