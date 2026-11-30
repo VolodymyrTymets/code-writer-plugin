@@ -341,6 +341,15 @@ def test_every_labelled_command_row_setup_names_stays_in_its_plain_rows_bucket()
             assert bucket(f'{task} ({label})') == bucket(task), f'{task} ({label})'
 
 
+def test_setup_labels_a_check_only_one_stack_has():
+    step = next(l for l in read(ROOT / 'skills' / 'setup-project' / 'SKILL.md').split('\n')
+                if l.startswith('**Command map with two stacks.**'))
+    assert 'A check only one stack has' in step and '`typecheck (ts)`' in step and 'write both or neither' in step
+    assert 'keeps its plain name' not in step
+    for stack, label in [('python', 'py'), ('typescript', 'ts')]:
+        assert f'`typecheck ({label})`' in reference_text(stack), stack
+
+
 # /setup copies these lines into a two-stack CLAUDE.md; one the hook cannot read leaves either row enough, silently.
 @pytest.mark.parametrize('stack, label, edited', [
     ('python', 'py', ['app/a.py', 'pyproject.toml']),

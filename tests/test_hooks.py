@@ -827,6 +827,25 @@ def test_files_of_both_stacks_require_every_row_and_a_shared_plain_row_is_listed
         'unit tests  →  make test-py', 'unit tests (ts)  →  make test-ts']
 
 
+# a check only one stack has carries its label, as /setup writes it (I12)
+ONE_STACK_CHECKS = TWO_STACKS.replace('| typecheck |', '| typecheck (ts) |') + '| format (py) | `make fmt-py` |\n'
+
+
+@pytest.mark.parametrize('file, commands, missing', [
+    ('a.py', PY_CHECKS + ['make fmt-py'], []),
+    ('a.py', PY_CHECKS, ['format (py)  →  make fmt-py']),
+    ('a.tsx', TS_CHECKS, []),
+    ('a.tsx', TS_CHECKS[1:], ['typecheck (ts)  →  make types-ts']),
+])
+def test_a_check_only_one_stack_has_is_asked_of_that_stack_alone(tmp_path, file, commands, missing):
+    assert gate(tmp_path, [file], commands, ONE_STACK_CHECKS + GATE_PATHS) == missing
+
+
+def test_without_gate_paths_a_labelled_check_with_no_plain_row_is_never_asked_for(tmp_path):
+    asked = gate(tmp_path, ['a.py', 'a.tsx'], [], ONE_STACK_CHECKS)
+    assert asked and not [line for line in asked if line.startswith(('typecheck', 'format'))]
+
+
 @pytest.mark.parametrize('file, commands', [('web/package.json', TS_CHECKS), ('a.py', PY_CHECKS + ['make types-ts'])])
 def test_the_untouched_stacks_rows_are_not_demanded(tmp_path, file, commands):
     assert gate(tmp_path, [file], commands) == []
