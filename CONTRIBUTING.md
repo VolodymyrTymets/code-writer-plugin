@@ -70,7 +70,8 @@ The CI template tests run the workflow's own scripts, and are skipped on a machi
 The structure guard checks what review keeps missing: every export stays under the context ceiling, each stack layer is complete and path-scoped, every `{{PLACEHOLDER}}` in
 `rules/` is documented in `/setup`, no skill has a nested subdirectory, no hook names a payload field Claude Code does
 not send, and both write gates are wired for `Bash` and `mcp__.*`. A stack term in a **core hook** fails the build;
-anywhere else in the core layer it warns.
+anywhere else in the core layer it warns. Core rules and workflow skills are also held to a wider word list
+(`PROSE_TERMS`). A word list cannot prove neutrality, so read new core text for it too.
 
 The repo has no CI workflow of its own yet — run both suites locally before opening a PR.
 (`templates/github/workflows/agent-checks.yml` is the check `/setup` installs into other repos.)

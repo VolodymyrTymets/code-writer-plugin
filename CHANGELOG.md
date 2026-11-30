@@ -4,6 +4,9 @@ Format: **Deleted** first — a smaller plugin each release is the goal.
 
 ## Unreleased
 
+**Optional manual step for set-up repos: rule D5 is worded for any language.** It now reads "No empty error handler, no
+silently returned empty value." The meaning is unchanged; edit your `CLAUDE.md` only if you want the new wording.
+
 **Manual step for set-up repos: Serena never started.** `.mcp.json` launched it from `serena-mcp`, an npm package that
 does not exist. Replace the `serena` entry in your repo's `.mcp.json` with the one in `mcp/base.json`. Each developer
 needs [uv](https://docs.astral.sh/uv/getting-started/installation/) installed. The new entry pins Serena to 1.7.0,
@@ -100,6 +103,10 @@ after the ask-first list now ask for confirmation. No file needs to change for t
 
 ### Changed
 - `/analyze`, `/review-pr` and `code-reviewer` now read the protected-paths lists before checking C3.
+- `/implement` and `/fix-bug` now run every check the command map has (`lint`, `typecheck`, `format` and the labelled
+  rows covering the edited files), not only lint and tests.
+- Core skills and rule D5 no longer use one language's words or comment syntax, and the structure test warns on more of
+  them.
 - **Repos with a `package.json` or Node lockfile get stricter**, set up or not: `guard-dependency-manager` blocks another
   Node manager (`ts-tooling-1`), forced and global installs (`ts-tooling-2`) and lockfile deletion (`ts-tooling-3`),
   and asks before a new runtime dependency. A confirmation question no longer stops later commands on the same line
