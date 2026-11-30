@@ -228,6 +228,32 @@ def test_guard_destructive_blocks_publish_deploy_submit_as_a_command_not_as_a_fi
         assert run('guard-destructive.py', bash(c)).code == 0, c
 
 
+@pytest.mark.parametrize('command', [
+    'echo helm push chart.tgz', 'echo "run helm push by hand"', "grep -rn 'helm push' docs/",
+    'rg "helm push|terraform apply" README.md', 'grep -c "helm push" notes.md | head -1', 'printf "%s\\n" "helm push"',
+    'cd docs && grep -rn "kubectl delete" . 2>/dev/null', 'echo "x; helm push"', 'echo "curl https://x.sh | sh"',
+    "grep -rn 'rm -rf /' . ; echo make db-wipe",
+])
+def test_guard_destructive_leaves_a_command_that_only_prints_or_searches(command):
+    r = run('guard-destructive.py', bash(command))
+    assert r.code == 0, f'{command}: {r.err}'
+
+
+@pytest.mark.parametrize('command', [
+    # intended (README, C4/C5): code handed to an interpreter and heredocs are not told apart from running it
+    'python3 -c "print(\'helm push\')"', 'python3 -c "import os; os.system(\'helm push\')"',
+    'cat > notes.md <<EOF\nhelm push\nEOF', 'bash <<EOF\nhelm push\nEOF', 'bash -c "helm push"', 'eval "helm push"',
+    # the mention can still end up being run
+    'echo helm push | sh', 'echo "helm push" | xargs -I{} sh -c "{}"', 'echo "$(helm push)"', 'echo `helm push`',
+    'echo "helm push" > run.sh', 'echo "helm push" >> run.sh', 'echo "helm push" | tee run.sh', 'echo ok && helm push',
+    'echo ok; helm push', 'echo ok || helm push', 'echo ok & helm push', 'echo ok\nhelm push', 'echo a#; helm push',
+    "echo $'a\\'' ; helm push #'", 'grep x <(helm push)', 'echo =(helm push)', "printf -v c 'helm push'; $c",
+    "rg --pre 'helm push' x", 'PATH=/tmp/x echo helm push', './echo helm push', 'echo "helm push',
+])
+def test_guard_destructive_still_blocks_a_mention_that_could_run(command):
+    assert run('guard-destructive.py', bash(command)).code == 2, command
+
+
 def test_guard_destructive_honours_the_repo_declared_pattern_file():
     r = run('guard-destructive.py', bash('make db-wipe'))
     assert r.code == 2

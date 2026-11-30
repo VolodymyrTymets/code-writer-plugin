@@ -37,6 +37,11 @@ and loads only when a test file is touched. Copy it to `.claude/rules/testing.md
 file there, keep yours and check that rules 3, 5 and 12 still say what the citations expect (reproduce before fixing
 and never mock the unit under test; deterministic, no re-running a flaky test; assert on values).
 
+**The destructive guard blocks less.** A line that only prints or searches, such as `grep -rn "helm push" docs/` or
+`echo "run terraform apply by hand"`, is no longer blocked when nothing on it can run the text. This covers the
+repo-declared patterns too. Heredocs, `python3 -c` and anything else that contains the text stay blocked, as intended
+(README, "Mentioning a destructive command"). No file needs to change.
+
 **Set-up repos get stricter.** The protected-paths guard used to read only the first two blocks of a file, so entries
 `/setup` had appended below them (the Python ones) were ignored. They are now enforced. Unlabelled additions placed
 after the ask-first list now ask for confirmation. No file needs to change for this.
