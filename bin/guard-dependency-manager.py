@@ -8,7 +8,7 @@ import json
 import os
 import re
 
-from lib.util import read_payload, project_dir, segments, block, ask, allow
+from lib.util import read_payload, project_dir, segments, only_mentions, without_messages, block, ask, allow
 
 p = read_payload()
 if p.get('tool_name') != 'Bash':
@@ -282,6 +282,9 @@ INSTALLERS = {
 # pip installs into whatever interpreter it belongs to, so it only counts as safe inside a venv:
 # an active one in this process, or one the command itself activates or points at.
 raw = str((p.get('tool_input') or {}).get('command') or '')
+if only_mentions(raw):
+    allow()
+raw = without_messages(raw)
 in_venv = (bool(os.environ.get('VIRTUAL_ENV'))
            or bool(re.search(r'(^|[\s/])\.?(venv|env)/(bin|Scripts)/', raw))
            or bool(re.search(r'\bactivate\b', raw)))

@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -93,6 +94,121 @@ def verifiable_segments(command: str = '') -> list:
 
 _ASSIGN = re.compile(r'[A-Za-z_]\w*=')
 _WRAPPER = re.compile(r'(sudo|command|time|nice|exec|env)')
+
+
+# ---------- text that only mentions a command ----------
+# The command guards match command text. These two helpers take out text that cannot run, and nothing else:
+# whatever they do not fully understand is left exactly as it was, so it stays blocked.
+
+# programs that only print or search what they are given, and the options that make two of them do more
+_ONLY_READ = {'echo', 'printf', 'grep', 'egrep', 'fgrep', 'rg', 'head', 'tail', 'wc', 'cat', 'cd'}
+_ACTS = {'printf': ('-v',), 'rg': ('--pre', '--hostname-bin')}
+
+
+def only_mentions(line: str = '') -> bool:
+    """True when nothing on the line can run what it mentions. Whatever is not understood here is False."""
+    # more lines (a heredoc), command substitution and $'...' quoting are not parsed, so they are not trusted
+    if re.search(r'[\n\r`]|\$[\'"({\[]', line):
+        return False
+    lexer = shlex.shlex(line, posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    lexer.commenters = ''   # shlex would also start a comment inside a word, where the shell does not
+    try:
+        tokens = list(lexer)
+    except ValueError:      # an unbalanced quote
+        return False
+    program, i = None, 0
+    while i < len(tokens):
+        t = tokens[i]
+        if t in (';', '&&', '||', '|'):
+            program = None
+        elif re.fullmatch(r'[();<>|&]+', t):
+            # the one redirection allowed throws output away or joins the two output streams
+            target = tokens[i + 1] if i + 1 < len(tokens) else ''
+            if not (t in ('>', '>>', '&>') and target == '/dev/null' or t == '>&' and target in ('1', '2')):
+                return False
+            i += 1
+        elif program is None:
+            if t not in _ONLY_READ:
+                return False
+            program = t
+        elif t.startswith(_ACTS.get(program, ())):
+            return False
+        i += 1
+    return bool(tokens)
+
+
+_SHELL = re.compile(r'''(?P<space>[ \t]+)|(?P<comment>\#[^\n]*)|(?P<redirect>&>>?|[<>]+[&|]?|[()]+)|(?P<end>[;&|\n]+)'''
+                    r'''|(?P<word>(?:'[^']*'|"(?:\\.|[^"\\])*"|\\.|[^\s;&|<>()'"\\])+)''', re.S)
+# a double-quoted or escaped chunk is kept, a single-quoted one is dropped: nothing runs inside it
+_SINGLE_QUOTED = re.compile(r'''("(?:\\.|[^"\\])*"|\\.)|'[^']*\'''', re.S)
+# per program: the subcommands that take prose, and the options whose next word is that prose. A short option
+# cluster lists only value-less letters before the `m`, so `-Fm` (a file called m) is not mistaken for it.
+_MESSAGE_OPTIONS = {
+    ('git', 'commit'): r'-[aeinopqsv]*m|--message',
+    ('git', 'tag'): r'-[afs]*m|--message',
+    ('gh', 'pr'): r'-t|-b|--title|--body',
+    ('gh', 'issue'): r'-t|-b|--title|--body',
+}
+# after one of these, the next word is its value, even when it looks like a message option
+_TAKES_VALUE = {'-F', '--file', '-t', '--template', '-C', '-c', '--author', '--date'}
+
+
+def _message_spans(words: list) -> list:
+    """The (start, end) of each message in one command, given its [(start, end, text)] words."""
+    text = [w[2] for w in words]
+    if text[:1] == ['git']:
+        at = 1
+        while text[at:at + 1] in (['-C'], ['-c']):
+            at += 2
+    else:
+        at = 1
+    options = _MESSAGE_OPTIONS.get((text[0], text[at])) if len(text) > at else None
+    spans, i = [], at + 1
+    while options and i < len(words) and text[i] != '--':
+        start, end, word = words[i]
+        inline = re.match(r'(--(?:message|title|body)=)', word)
+        if inline and re.fullmatch(options, inline.group(1)[:-1]):
+            spans.append((start + len(inline.group(1)), end))
+        elif re.fullmatch(options, word) and i + 1 < len(words) and not (text[0] == 'git' and text[i - 1] in _TAKES_VALUE):
+            spans.append(words[i + 1][:2])
+            i += 1
+        i += 1
+    return spans
+
+
+def without_messages(line: str = '') -> str:
+    """The line with each commit, tag, pull request and issue message replaced by `MSG`.
+
+    A message is data, so what it mentions is not a command. The line comes back untouched when it holds
+    anything that could make the reading wrong: a heredoc, command substitution, or an unbalanced quote.
+    """
+    line = str(line or '')
+    if re.search(r'<<|\r|\\\n|\$[\'"{\[]', line):
+        return line
+    spans, words, at, redirected = [], [], 0, False
+    while at < len(line):
+        m = _SHELL.match(line, at)
+        if not m:
+            return line
+        # from a redirection to the end of its command a word may be a file name rather than an argument, so
+        # nothing after it is read as a message. A `(` that opens a subshell is not one.
+        if m.lastgroup == 'redirect':
+            redirected = redirected or bool(words) or bool(m.group().strip('('))
+        elif m.lastgroup == 'word':
+            if re.search(r'`|\$\(', _SINGLE_QUOTED.sub(lambda q: q.group(1) or '', m.group())):
+                return line
+            if not redirected:
+                words.append((m.start(), m.end(), m.group()))
+        elif m.lastgroup == 'end':
+            spans += _message_spans(words) if words else []
+            words, redirected = [], False
+        at = m.end()
+    if words:
+        spans += _message_spans(words)
+    for start, end in reversed(spans):
+        line = line[:start] + 'MSG' + line[end:]
+    return line
 
 
 def command_tokens(segment: str = '') -> list:

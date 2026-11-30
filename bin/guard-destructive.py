@@ -6,7 +6,8 @@ Built-ins are ecosystem-neutral. Projects and stack packs add their own one-rege
 """
 import re
 
-from lib.util import read_payload, project_dir, segments, extra_command_patterns, block, ask, allow
+from lib.util import (read_payload, project_dir, segments, only_mentions, without_messages, extra_command_patterns,
+                      block, ask, allow)
 
 p = read_payload()
 if p.get('tool_name') != 'Bash':
@@ -18,6 +19,9 @@ extra = extra_command_patterns(root, 'destructive-commands')
 
 # checked on the whole command line, because segments() splits on the pipe that makes this dangerous
 raw = str((p.get('tool_input') or {}).get('command') or '')
+if only_mentions(raw):
+    allow()
+raw = without_messages(raw)
 if re.search(r'(?:curl|wget|iwr|Invoke-WebRequest)[^|]*\|\s*(?:sudo\s+)?(?:sh|bash|zsh|python\d?|node|perl|ruby|iex)\b', raw, re.I):
     block('C4', 'piping a downloaded script straight into an interpreter.',
           'download it, read it, then run it deliberately - or install the tool from the platform package manager')
