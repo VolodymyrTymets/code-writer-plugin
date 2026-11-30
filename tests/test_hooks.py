@@ -1474,3 +1474,72 @@ def test_the_pull_request_that_adds_the_workflow_passes_its_own_scan(tmp_path):
 def test_the_ci_scan_passes_a_justified_or_unrelated_line(tmp_path, file, line):
     r = scan(tmp_path, file, line)
     assert r.returncode == 0, f'{r.stdout} {r.stderr}'
+
+
+# ---------------- CI template: the evidence check /setup installs ----------------
+
+EVIDENCE = '### Verification\n- lint: ruff check, all checks passed\n- tests: 12 passed in 0.4s\n\n### Not verified\n- nothing\n'
+
+
+def evidence_check(title, body):
+    """Run the template's github-script step on a stand-in pull request."""
+    lines = (PLUGIN / 'templates' / 'github' / 'workflows' / 'agent-checks.yml').read_text().split('\n')
+    start = next(i for i, line in enumerate(lines) if line.strip() == 'script: |')
+    script = []
+    for line in lines[start + 1:]:
+        if line and not line.startswith(' ' * 12):
+            break
+        script.append(line[12:])
+    program = '\n'.join([
+        'const context = {payload: {pull_request: JSON.parse(process.env.PR)}};',
+        "const core = {setFailed: (m) => { require('fs').writeSync(1, m); process.exit(1); }};",
+        *script])
+    return subprocess.run(['node', '-e', program], capture_output=True, text=True,
+                          env={**os.environ, 'PR': json.dumps({'title': title, 'body': body})})
+
+
+# WHY: the step is JavaScript that GitHub runs; the plugin itself does not require Node (CHANGELOG 0.2.0).
+needs_node = pytest.mark.skipif(shutil.which('node') is None, reason='node is not installed')
+
+
+@needs_node
+@pytest.mark.parametrize('title, body', [
+    ('chore: bootstrap agent config', EVIDENCE), ('chore(deps): bump the linter', EVIDENCE),
+    ('feat: ABC-142 export orders', EVIDENCE), ('feat(ABC-142): export orders', EVIDENCE),
+    ('fix: UTF-8 names in the export (APK2-7)', EVIDENCE),
+    ('feat: export orders', '## ABC-142 Export orders\n\n' + EVIDENCE),
+    ('feat: export orders', '## [ABC-142] Export orders\r\n\r\n' + EVIDENCE),
+    ('feat: export orders', EVIDENCE + '\nCloses ABC-142\n'),
+    ('feat: export orders', EVIDENCE + '\n- **Ticket:** ABC-142\n'),
+    ('feat: export orders', EVIDENCE + '\nRefs: ABC-142\n'),
+])
+def test_the_evidence_check_passes_a_chore_or_a_pull_request_that_names_its_ticket(title, body):
+    r = evidence_check(title, body)
+    assert r.returncode == 0, f'{r.stdout} {r.stderr}'
+
+
+@needs_node
+@pytest.mark.parametrize('title, body', [
+    ('feat: read UTF-8 names', EVIDENCE),
+    ('feat: export orders', EVIDENCE + '\nThe file is UTF-8, hashed with SHA-256, see ADR-000 and RFC-3339.\n'),
+    ('feat: export orders', '## ADR-000 follow-up\n\n' + EVIDENCE),
+    ('feat: export orders', EVIDENCE + '\nFixes UTF-8 handling\n'),
+    ('feat: export orders', EVIDENCE + '\nSame approach as ABC-142.\n'),
+    ('feat: export orders', '<!--\n## ABC-142 example\n-->\n' + EVIDENCE),
+    ('feat: chore: tidy', EVIDENCE),
+    ('feat: export orders', None),
+])
+def test_the_evidence_check_fails_a_pull_request_without_a_ticket(title, body):
+    r = evidence_check(title, body)
+    assert r.returncode == 1 and 'rule A5' in r.stdout, f'{r.returncode} {r.stdout} {r.stderr}'
+
+
+@needs_node
+def test_a_chore_still_needs_its_evidence():
+    r = evidence_check('chore: bootstrap agent config', 'Line counts: 215')
+    assert r.returncode == 1 and 'rule B1' in r.stdout and 'rule A5' not in r.stdout, f'{r.stdout} {r.stderr}'
+
+
+def test_editing_the_title_or_body_runs_the_agent_checks_again():
+    workflow = (PLUGIN / 'templates' / 'github' / 'workflows' / 'agent-checks.yml').read_text()
+    assert 'edited' in re.search(r'^ +types: \[(.*)\]$', workflow, re.M).group(1).split(', ')

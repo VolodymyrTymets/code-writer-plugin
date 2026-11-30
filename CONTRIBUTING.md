@@ -64,6 +64,8 @@ Fixtures on purpose: the core fixture's command map is driven through `make`, so
 on one ecosystem's tooling fails the suite; the pip and uv fixtures, the Node repos (one per lockfile) and the
 Both repos exercise the two stack hooks and prove the dependency guard follows whichever manager the repo declares.
 The Node formatter tests use stub binaries; the ruff test is skipped on a machine without `ruff`.
+The CI template tests run the workflow's own scripts, and are skipped on a machine without `bash` (bypass scan) or
+`node` (evidence check).
 
 The structure guard checks what review keeps missing: every export stays under the context ceiling, each stack layer is complete and path-scoped, every `{{PLACEHOLDER}}` in
 `rules/` is documented in `/setup`, no skill has a nested subdirectory, no hook names a payload field Claude Code does

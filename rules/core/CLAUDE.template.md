@@ -32,7 +32,7 @@ Dependency manager: **{{DEPENDENCY_MANAGER}}**. Runtime pinned by **{{RUNTIME_VE
 - **A2** Never `git push --force` to a shared branch; `--force-with-lease` on your own branch only.
 - **A3** Never rewrite history that is already pushed and reviewed.
 - **A4** One PR = one requirement. Open it as a **draft**. A human marks it ready. You never mark ready, never approve, never merge.
-- **A5** Conventional Commits, imperative mood, ticket ID in the subject. No "AI generated" notes, no emoji.
+- **A5** Conventional Commits, imperative mood, ticket ID in the subject (a `chore:` may have none). No "AI generated" notes, no emoji.
 - **A6** Never commit secrets, `.env*`, tokens, keystores, provisioning profiles or client data.
 - **A7** The PR body uses the template: what changed, why, how it was verified (commands + output), what is NOT covered.
 
