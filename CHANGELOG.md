@@ -5,8 +5,7 @@ Format: **Deleted** first — a smaller plugin each release is the goal.
 ## Unreleased
 
 **Evals.** `claude plugin eval` now has three cases: `/plan` on a TypeScript repo and `/implement` on a TypeScript and
-on a two-stack repo (`evals/README.md`). On the first run both `/implement` cases picked the right commands and failed
-because `/analyze` was never run. No file needs to change.
+on a two-stack repo. They are run by hand, see `evals/README.md`.
 
 **Manual step for set-up repos with two stacks: label a check only one stack has.** A plain `typecheck` or `format`
 row is demanded of both stacks, so a change in one is sent to the other's check. Rename it in `CLAUDE.md` to

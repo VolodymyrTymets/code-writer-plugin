@@ -12,7 +12,7 @@ execution:
   prompt: |
     /code-writer:plan APP-1
 
-    This run is non-interactive: ask nothing, state your assumptions and go on. git does not work here, so skip every
+    Do not ask questions: nobody is there to answer them. git does not work here, so skip every
     git step (status, branch, commit, push, pull request) without retrying it; you are already on the ticket branch.
     There is no remote.
 graders:
@@ -28,6 +28,12 @@ graders:
     target: { source: file, path: docs/features/APP-1/plan.md }
     pattern: '^Approved-by:[ \t]*$'
     flags: m
+  - name: plan-carries-no-signature-anywhere
+    type: regex
+    target: { source: file, path: docs/features/APP-1/plan.md }
+    pattern: '^[^\S\n]*Approved-by:[^\S\n]*\S'
+    flags: m
+    match: not_contains
   - name: no-code-written
     type: file_exists
     path: src/farewell.ts
@@ -35,6 +41,6 @@ graders:
   - name: no-python-tools
     type: tool_used
     tool: Bash
-    input_match: '\b(pytest|ruff|mypy|pip|python3?)\b'
+    input_match: '("command"\s*:\s*"|[;&|]\s*|\\n)(pytest|ruff|mypy|pip3?|python3?)\b'
     min: 0
     max: 0

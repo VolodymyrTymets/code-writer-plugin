@@ -7,8 +7,8 @@ fixtures="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 name="${1:?usage: make.sh <typescript|both> [--with-plan]}"
 [ -d "$fixtures/$name" ] || { echo "make.sh: no fixture named $name" >&2; exit 1; }
 
-# it writes a constitution, docs and a git identity into the current folder, so never into one that holds a project
-if [ -e CLAUDE.md ] || [ -e .git ] || [ -e docs ] || [ -e package.json ]; then
+# it overwrites files and commits everything in the current folder, so it runs in an empty one only
+if [ -n "$(ls -A)" ]; then
   echo "make.sh: refusing to write into $(pwd), which is not empty" >&2
   exit 1
 fi
@@ -25,7 +25,10 @@ fi
 printf 'update-notifier=false\n' > .npmrc
 printf 'ran.log\n.claude/\n' > .gitignore
 
-git init -q -b main
+# the maintainer's signing, hooks and templates have no business in a fixture
+git init -q -b main --template=
+git config commit.gpgsign false
+git config core.hooksPath /dev/null
 git config user.email fixture@example.invalid
 git config user.name fixture
 git add -A

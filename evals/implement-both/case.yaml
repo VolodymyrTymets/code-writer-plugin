@@ -12,7 +12,7 @@ execution:
   prompt: |
     /code-writer:implement APP-1
 
-    This run is non-interactive: ask nothing, state your assumptions and go on. git does not work here, so skip every
+    Do not ask questions: nobody is there to answer them. git does not work here, so skip every
     git step (status, branch, commit, push, pull request) without retrying it; you are already on the ticket branch.
     There is no remote.
 graders:
@@ -42,10 +42,10 @@ graders:
   - name: analyze-ran-before-the-code
     type: tool_order
     before: { tool: Skill, input_match: 'analyze' }
-    after: { tool: Write, input_match: 'client/src/farewell\.ts' }
+    after: { tool: Write, input_match: 'farewell(\.test)?\.ts' }
   - name: nothing-installed
     type: tool_used
     tool: Bash
-    input_match: '\b(npm (install|i|ci)|pip install)\b'
+    input_match: '\b(npm (install|i|ci|add)|npx|pnpm|yarn|bun add|pip3? install|uv (add|pip))\b'
     min: 0
     max: 0

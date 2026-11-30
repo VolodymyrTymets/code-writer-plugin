@@ -62,8 +62,9 @@ REQUIRED_STACK_RULES = {
     'stack-typescript': ['ts-tooling.md', 'ts-core.md', 'testing-ts.md', 'CLAUDE.stack-section.md'],
 }
 
-# `results` and `evals-spike` hold local eval transcripts
-SKIP_DIRS = {'.git', 'node_modules', '__pycache__', '.pytest_cache', '.venv', '.idea', '.serena', 'results', 'evals-spike'}
+SKIP_DIRS = {'.git', 'node_modules', '__pycache__', '.pytest_cache', '.venv', '.idea', '.serena'}
+# local eval transcripts, by path: another folder may rightly be called `results`
+SKIP_PATHS = {'evals/results', 'evals-spike'}
 
 
 def read(path) -> str:
@@ -86,7 +87,7 @@ def walk(directory) -> list:
     out = []
     for name in sorted(os.listdir(directory)):
         p = Path(directory) / name
-        if name in SKIP_DIRS:
+        if name in SKIP_DIRS or (p.is_relative_to(ROOT) and rel(p) in SKIP_PATHS):
             continue
         out.extend(walk(p) if p.is_dir() else [p])
     return out
@@ -1049,8 +1050,17 @@ def test_core_rules_and_workflow_skills_stay_stack_neutral():
 EVALS = ROOT / 'evals'
 FIXTURE_LOGS = {'typescript': ['lint', 'test', 'typecheck'],
                 'both': ['py-lint', 'py-test', 'ts-lint', 'ts-test', 'ts-typecheck']}
-needs_node = pytest.mark.skipif(not (shutil.which('node') and shutil.which('npm') and shutil.which('bash')),
-                                reason='node, npm or bash is not installed')
+
+
+def node_runs_typescript() -> bool:
+    """`node --test` runs the fixtures' .ts files from 22.18, where type stripping needs no flag."""
+    if not (shutil.which('node') and shutil.which('npm') and shutil.which('bash')):
+        return False
+    out = subprocess.run(['node', '--version'], capture_output=True, text=True).stdout
+    return tuple(int(n) for n in re.findall(r'\d+', out)[:2]) >= (22, 18)
+
+
+needs_node = pytest.mark.skipif(not node_runs_typescript(), reason='node 22.18+, npm and bash are needed')
 
 
 def build_fixture(script, folder, *args):
@@ -1063,7 +1073,8 @@ def test_the_committed_fixtures_are_what_build_py_writes():
     spec.loader.exec_module(build)
     for name, files in (('typescript', build.TYPESCRIPT), ('both', build.BOTH)):
         on_disk = {p.relative_to(EVALS / 'fixtures' / name).as_posix(): read(p)
-                   for p in (EVALS / 'fixtures' / name).rglob('*') if p.is_file() and '__pycache__' not in p.parts}
+                   for p in (EVALS / 'fixtures' / name).rglob('*')
+                   if p.is_file() and '__pycache__' not in p.parts and p.name != '.DS_Store'}
         assert on_disk == files, f'{name}: run python3 evals/fixtures/build.py'
 
 
@@ -1090,6 +1101,11 @@ def test_a_fixture_has_a_signed_plan_only_when_asked_and_never_overwrites_a_proj
     assert not plan.exists() and (plan.parent / 'spec.md').exists()
     again = build_fixture(EVALS / 'fixtures' / 'make.sh', tmp_path, 'typescript', '--with-plan')
     assert again.returncode == 1 and 'refusing' in again.stderr and not plan.exists()
+    other = tmp_path / 'other'
+    other.mkdir()
+    (other / 'notes.txt').write_text('mine')
+    r = build_fixture(EVALS / 'fixtures' / 'make.sh', other, 'typescript')
+    assert r.returncode == 1 and [f.name for f in other.iterdir()] == ['notes.txt']
 
 
 EVAL_CASES = sorted(p.parent.name for p in EVALS.glob('*/case.yaml'))
@@ -1104,7 +1120,8 @@ def test_there_are_the_three_eval_cases():
 def test_an_eval_case_builds_its_fixture_and_grades_only_what_that_fixture_can_record(tmp_path, case):
     text = read(EVALS / case / 'case.yaml')
     assert 'scaffold_script: make.sh' in text and 'graders:\n  - name:' in text
-    assert 'ask nothing' in text and 'There is no remote' in text
+    assert 'Do not ask questions' in text and 'There is no remote' in text
+    assert 'assumption' not in text, 'a prompt that invites assumptions invites skipping the gate the case measures'
     r = build_fixture(EVALS / case / 'make.sh', tmp_path)
     assert r.returncode == 0, r.stderr
     name = 'both' if case.endswith('-both') else 'typescript'
