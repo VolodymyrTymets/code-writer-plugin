@@ -475,6 +475,30 @@ _QUOTE_ENDS = re.compile(r'^["\']|["\']$')
 _INPLACE_FLAG = re.compile(r'-[A-Za-z]*i')
 
 
+# a whole word that starts with the home folder: "$HOME/x", "$HOME"/x, ${HOME}/x, $HOME/x or ~/x. The rest must be
+# literal, so a second variable, a glob or a quote leaves the word as it was.
+_REST = r'''(?:/[^\s"'$`\\|;&<>*?\[{]*)'''
+_HOME_WORD = re.compile(rf'''(?<![^\s>])(?:"\$(?:HOME|\{{HOME\}})(?:({_REST}?)"|"({_REST}?))'''
+                        rf'''|(?:\$(?:HOME|\{{HOME\}})|~)({_REST}?))(?![^\s;|&<>)])''')
+
+
+def expand_home(segment: str, command: str) -> str:
+    """The segment with its home-folder words written out, as the shell would. Nothing else is expanded: when the
+    value cannot be known for certain the word stays, and a path with a `$` in it is judged as written.
+    """
+    home = os.environ.get('HOME', '')
+    # a command that names HOME other than to read it may have moved it
+    if not re.fullmatch(r'/[\w./-]*', home) or re.search(r'(?<![$\w{])HOME\b', command):
+        return segment
+
+    def written_out(m):
+        if segment[:m.start()].count("'") % 2:   # inside single quotes it is literal text
+            return m.group()
+        return home + next((g for g in m.groups() if g is not None), '')
+
+    return _HOME_WORD.sub(written_out, segment)
+
+
 def bash_write_targets(command: str = '') -> list:
     """The paths a shell command is about to write. Deliberately not exhaustive, and it cannot be: a script
     can write a file any way it likes. It covers the forms an agent actually reaches for - a redirection,
@@ -491,6 +515,7 @@ def bash_write_targets(command: str = '') -> list:
         return re.sub(r'/+$', '', cwd) + '/' + f
 
     for seg in segments(command):
+        seg = expand_home(seg, command)
         # `> file` and `>> file`, but not `2>&1` or `>&2`
         for m in _REDIRECT.finditer(seg):
             out.append(at(m.group(2)))

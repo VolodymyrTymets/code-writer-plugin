@@ -37,6 +37,11 @@ and loads only when a test file is touched. Copy it to `.claude/rules/testing.md
 file there, keep yours and check that rules 3, 5 and 12 still say what the citations expect (reproduce before fixing
 and never mock the unit under test; deterministic, no re-running a flaky test; assert on values).
 
+**`$HOME` and `~` are read as the home folder.** A shell write to `"$HOME/elsewhere/.env"` is no longer blocked as if
+it were inside the repo, and `"$HOME"/path/to/repo/.env`, which passed unchecked, is now blocked. Other variables are
+not resolved: such a path is still blocked when it looks protected, and the message says to spell it out. No file needs
+to change.
+
 **The git and dependency guards block less.** They let the same print-or-search lines through. All three command
 guards, the destructive one included, no longer read the message of `git commit` and `git tag` or the title and body
 of `gh pr` and `gh issue`. No file needs to change.

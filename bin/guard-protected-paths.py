@@ -30,7 +30,9 @@ def listed(rel: str, kind: str) -> bool:
 for rel in targets:
     if not listed(rel, 'never'):
         continue
-    if re.search(r'(^|/)(generated|__generated__)/|\.generated\.|\.gen\.', rel, re.I):
+    if '$' in rel and p.get('tool_name') == 'Bash':
+        why = 'the hook cannot tell where this variable points: write the path out in full'
+    elif re.search(r'(^|/)(generated|__generated__)/|\.generated\.|\.gen\.', rel, re.I):
         why = 'change the source that generates this file, then re-run the generator from the command map'
     elif re.search(r'lock', rel, re.I):
         why = 'change the dependency declaration and let the tool regenerate the lockfile'
