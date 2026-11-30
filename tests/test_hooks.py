@@ -360,6 +360,28 @@ def test_guard_destructive_blocks_publish_deploy_submit_as_a_command_not_as_a_fi
 
 
 @pytest.mark.parametrize('command', [
+    'pnpm --filter @a/b publish', 'npm --workspace pkg publish', 'npm -w pkg publish --access public',
+    'yarn workspace @a/b npm publish', 'uv --directory api publish', 'poetry -C api publish', 'pnpm -r publish',
+    'CI=true pnpm --filter x publish', 'sometool --config a.toml --verbose publish', '(cd pkg && npm publish)',
+])
+def test_options_before_the_verb_do_not_hide_a_publish(command):
+    r = run('guard-destructive.py', bash(command))
+    assert r.code == 2 and 'C4' in r.err, command
+
+
+@pytest.mark.parametrize('command', [
+    'pnpm --filter x publish --dry-run', 'npm --workspace publish-tools test', 'gh pr list --search publish',
+    'make test TARGET=publish', 'rg --type md publish', 'CI=true grep -e x publish',
+    'pnpm run build -- --publish never', 'cat docs/publish',
+    # `publish` is a folder or file here, after a flag and one argument
+    'cp -r src publish', 'ln -s ../dist publish', 'rsync -a dist/ publish', 'tar -xzf a.tgz publish',
+    'diff -u a publish', 'chmod -R 755 publish', 'mv -f a publish',
+])
+def test_a_publish_that_is_not_the_verb_stays_allowed(command):
+    assert run('guard-destructive.py', bash(command)).code == 0, command
+
+
+@pytest.mark.parametrize('command', [
     'echo helm push chart.tgz', 'echo "run helm push by hand"', "grep -rn 'helm push' docs/",
     'rg "helm push|terraform apply" README.md', 'grep -c "helm push" notes.md | head -1', 'printf "%s\\n" "helm push"',
     'cd docs && grep -rn "kubectl delete" . 2>/dev/null', 'echo "x; helm push"', 'echo "curl https://x.sh | sh"',
@@ -911,6 +933,8 @@ def ts_destructive_repo(tmp_path):
     'npm author add someone pkg', 'npm owner remove someone pkg', 'npm --otp 123456 unpublish pkg@1.0.0',
     'pnpm unpublish pkg', 'pnpm deprecate pkg@1 "old"', 'npx eas-cli update --branch production',
     'npx eas-cli@latest update --auto', 'eas update:republish --group abc', 'pnpm dlx @changesets/cli publish',
+    'yarn workspaces foreach -A npm publish', 'yarn workspaces foreach --all --topological npm publish',
+    'pnpm exec npm publish', 'pnpm --filter x exec npm publish', 'yarn dlx npm publish',
     './node_modules/.bin/semantic-release', 'npm exec semantic-release', 'bun x semantic-release',
     'npx -p semantic-release semantic-release', 'npx semantic-release --dry-run=false',
     'dotenv -e .env -- prisma migrate reset', 'docker compose exec api npx prisma migrate reset'])
@@ -927,6 +951,7 @@ def test_typescript_patterns_block_and_name_their_file(tmp_path, command):
     'npx drizzle-kit push', 'npx knex migrate:rollback', 'npx sequelize db:migrate:undo', 'eas update --help',
     'grep -rn "prisma migrate reset" docs/', 'rg "eas update" README.md', 'git log --grep "knex migrate:rollback --all"',
     'git commit -m "docs: explain why prisma migrate reset is blocked"', 'echo npm unpublish pkg',
+    'yarn workspaces foreach -A npm publish --dry-run', 'pnpm exec npm view x', 'yarn workspaces foreach -A run build',
     'npm install deprecate', 'eas update:list', 'eas update:view abc', 'npx release-it -d',
     'npx release-it --changelog', 'npx release-it --release-version'])
 def test_typescript_patterns_leave_everyday_commands_alone(tmp_path, command):
@@ -944,6 +969,72 @@ def test_lint_is_a_gate_the_stop_is_blocked_until_it_ran():
     record(wrote('src/a.py'), s2)
     record(ran('make lint', 'All checks passed!'), s2)
     assert 'make lint' not in stop(s2).err, 'a run of the lint command satisfies the gate'
+
+
+# ---------------- `format` is a check of its own (I11) ----------------
+
+LINT_AND_FORMAT = """| Task | Command |
+|---|---|
+| lint | `make lint` |
+| format | `make fmt-check` |
+| unit tests | `make test` |
+"""
+
+
+@pytest.mark.parametrize('ran_check, missing', [
+    ('make lint', 'format  →  make fmt-check'), ('make fmt-check', 'lint  →  make lint')])
+def test_lint_and_format_do_not_stand_in_for_each_other(tmp_path, ran_check, missing):
+    assert gate(tmp_path, ['a.py'], [ran_check, 'make test'], LINT_AND_FORMAT) == [missing]
+
+
+def test_running_both_lint_and_format_leaves_neither_outstanding(tmp_path):
+    assert gate(tmp_path, ['a.py'], ['make lint', 'make fmt-check', 'make test'], LINT_AND_FORMAT) == []
+
+
+@pytest.mark.parametrize('formatter', ['ruff format --check .', 'pnpm format'])
+def test_a_formatter_run_no_row_names_never_satisfies_lint(tmp_path, formatter):
+    text = '| Task | Command |\n|---|---|\n| lint | `make lint` |\n'
+    assert gate(tmp_path, ['a.py'], [formatter], text) == ['lint  →  make lint']
+
+
+def test_a_map_with_format_and_no_lint_asks_for_it_by_its_own_name(tmp_path):
+    text = '| Task | Command |\n|---|---|\n| format | `make fmt-check` |\n'
+    assert gate(tmp_path, ['a.py'], [], text) == ['format  →  make fmt-check']
+
+
+@pytest.mark.parametrize('task', ['lint and format', 'static analysis'])
+def test_a_combined_or_static_analysis_row_still_counts_as_lint(tmp_path, task):
+    (tmp_path / 'CLAUDE.md').write_text(f'| Task | Command |\n|---|---|\n| {task} | `make check` |\n')
+    assert [r['bucket'] for r in util.command_rows(str(tmp_path))] == ['lint']
+
+
+def test_a_failed_format_run_retires_format_and_keeps_lint(tmp_path):
+    assert gate(tmp_path, ['a.py'], ['make lint', 'make fmt-check', 'make test', crashed('make fmt-check')],
+                LINT_AND_FORMAT) == ['format  →  make fmt-check']
+
+
+def test_each_stacks_format_row_is_required_for_its_own_files(tmp_path):
+    text = TWO_STACKS + '| format | `make fmt-py` |\n| format (ts) | `make fmt-ts` |\n' + GATE_PATHS
+    assert gate(tmp_path, ['a.tsx'], TS_CHECKS + ['make fmt-py'], text) == ['format (ts)  →  make fmt-ts']
+
+
+def test_a_format_command_that_holds_the_lint_commands_words_does_not_count_as_lint(tmp_path):
+    text = '| Task | Command |\n|---|---|\n| lint | `ruff check .` |\n| format | `ruff check . --select I` |\n'
+    assert gate(tmp_path, ['a.py'], ['ruff check . --select I'], text) == ['lint  →  ruff check .']
+
+
+@pytest.mark.parametrize('commands, missing', [
+    (PY_CHECKS + ['make types-ts'], ['format  →  make fmt-py']),
+    (PY_CHECKS + ['make types-ts', 'make fmt-py'], []),
+])
+def test_the_plain_format_row_is_required_for_the_first_stacks_files(tmp_path, commands, missing):
+    text = TWO_STACKS + '| format | `make fmt-py` |\n| format (ts) | `make fmt-ts` |\n' + GATE_PATHS
+    assert gate(tmp_path, ['a.py'], commands, text) == missing
+
+
+def test_running_a_stacks_format_row_clears_it(tmp_path):
+    text = TWO_STACKS + '| format | `make fmt-py` |\n| format (ts) | `make fmt-ts` |\n' + GATE_PATHS
+    assert gate(tmp_path, ['a.tsx'], TS_CHECKS + ['make fmt-ts'], text) == []
 
 
 def test_a_map_without_a_format_row_never_asks_for_format():
@@ -1087,6 +1178,48 @@ def test_session_context_reports_the_branch_and_the_repo_commands_and_stays_shor
     assert 'APK-9' in r.out
     assert 'make typecheck' in r.out
     assert len(r.out.split('\n')) <= 31, 'briefing must stay under 30 lines'
+
+
+PIN_FILES = ['.tool-versions', '.nvmrc', '.python-version', '.ruby-version', '.node-version', 'runtime.txt',
+             '.sdkmanrc']
+
+
+@pytest.mark.parametrize('pins', [[], ['.nvmrc'], ['.nvmrc', '.python-version'], PIN_FILES],
+                         ids=['none', 'one', 'two-stacks', 'all'])
+def test_the_briefing_shows_every_runtime_pin_the_repo_has_and_stays_short(tmp_path, pins):
+    for n, name in enumerate(pins):
+        (tmp_path / name).write_text(f'v{n}.1\n')
+    r = run_in(tmp_path, 'session-context.py', {'hook_event_name': 'SessionStart', 'source': 'startup'})
+    assert r.code == 0
+    shown = [l.split('`')[1] for l in r.out.splitlines() if l.startswith('- runtime pinned by ')]
+    assert shown == pins
+    assert all(f'v{n}.1' in r.out for n in range(len(pins)))
+    assert len(r.out.split('\n')) <= 31, 'briefing must stay under 30 lines'
+
+
+@pytest.mark.parametrize('break_it', [
+    lambda f: f.write_bytes('20'.encode('utf-16')), lambda f: f.mkdir()], ids=['utf-16', 'directory'])
+def test_an_unreadable_pin_file_does_not_cost_the_briefing(tmp_path, break_it):
+    break_it(tmp_path / '.nvmrc')
+    (tmp_path / '.python-version').write_text('3.12\n')
+    r = run_in(tmp_path, 'session-context.py', {'hook_event_name': 'SessionStart', 'source': 'startup'})
+    assert r.code == 0, r.err
+    assert '`.nvmrc` cannot be read' in r.out and '3.12' in r.out and '- workflow:' in r.out
+
+
+def test_a_full_briefing_with_every_pin_keeps_its_last_line(tmp_path):
+    for name in PIN_FILES:
+        (tmp_path / name).write_text('1\n')
+    (tmp_path / '.claude').mkdir()
+    (tmp_path / '.claude' / '.mcp.json').write_text('{}')
+    (tmp_path / '.mcp.json').write_text('{"mcpServers": {"a": {}}}')
+    (tmp_path / 'CLAUDE.md').write_text(CLAUDE_MD)
+    _init_repo(tmp_path)
+    _git(tmp_path, 'switch', '-q', '-c', 'feat/APK-7-x')
+    (tmp_path / 'dirty').write_text('x')
+    r = run_in(tmp_path, 'session-context.py', {'hook_event_name': 'SessionStart', 'source': 'startup'})
+    lines = r.out.strip().split('\n')
+    assert len(lines) <= 30 and lines[-1].startswith('- workflow:'), r.out
 
 
 def test_the_briefing_names_only_commands_this_plugin_ships():

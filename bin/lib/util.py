@@ -674,7 +674,8 @@ def gate_paths(root: str) -> dict:
 
 _BUCKET_BY_TASK = [
     (re.compile(r'typecheck|type-check|types'), 'typecheck'),
-    (re.compile(r'lint|format|static analysis'), 'lint'),
+    (re.compile(r'lint|static analysis'), 'lint'),     # first, so a "lint and format" row stays lint
+    (re.compile(r'format'), 'format'),
     (re.compile(r'e2e|end-to-end|integration'), 'e2e'),
     (re.compile(r'test'), 'test'),
     (re.compile(r'build|compile|bundle'), 'build'),

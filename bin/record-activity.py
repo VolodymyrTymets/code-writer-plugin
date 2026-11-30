@@ -32,7 +32,8 @@ READS_ONLY = re.compile(
 # head of the command, never the whole line: `sed -n '1,60p' tests/some_file` runs no tests.
 GENERIC = [
     (re.compile(r'\btypecheck\b|\btype-check\b'), 'typecheck'),
-    (re.compile(r'\blint\b|\bformat\b'), 'lint'),
+    (re.compile(r'\blint\b'), 'lint'),
+    (re.compile(r'\bformat\b'), 'format'),
     (re.compile(r'\be2e\b|\bend-to-end\b'), 'e2e'),
     (re.compile(r'\btest\b|\bspec\b'), 'test'),
     (re.compile(r'\bbuild\b|\bcompile\b'), 'build'),
@@ -72,9 +73,9 @@ if tool_name == 'Bash':
 
         if not READS_ONLY.fullmatch(head):
             ran = rows_run(tokens, rows)
-            for n in needles:
-                if runs_command(tokens, command_tokens(n['needle'])):
-                    buckets.add(n['bucket'])
+            # only the rows this segment ran: a command that merely holds a shorter row's words is not that check
+            tasks = {r['task'] for r in ran}
+            buckets = {n['bucket'] for n in needles if n['task'] in tasks}
             if not buckets:
                 head3 = ' '.join(tokens[:3])
                 g = next((b for rx, b in GENERIC if rx.search(head3)), None)

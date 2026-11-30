@@ -203,7 +203,7 @@ Gate paths (py): `**/*.py` `**/pyproject.toml`
 Gate paths (ts): `**/*.{ts,tsx}` `**/package.json`
 ```
 
-The definition-of-done gate then requires the typecheck, lint and test rows of every stack whose files you edited, and
+The definition-of-done gate then requires the typecheck, lint, format and test rows of every stack whose files you edited, and
 names each one still to run:
 
 - a row `<task> (label)` belongs to the label with the same name; a stack with no row of its own is held to the plain row;
@@ -231,5 +231,6 @@ imports grow as you fill them, so keep them short.
 Claude Code applies only `agent` and `subagentStatusLine` from a plugin's own settings and silently ignores
 everything else. So the deny list — unreadable `.env` and key material, no `gh pr merge`, no publish, no
 force-push — lives in the repo's `.claude/settings.json`, written by `/setup` from
-`templates/settings.project.json`. **A repo that has the plugin but never ran `/setup` has the hooks and none
+`templates/settings.project.json`. The package publish rules come from each chosen stack's
+`permissions-deny.json`, which `/setup` merges in. **A repo that has the plugin but never ran `/setup` has the hooks and none
 of the permission layer.** To check: ask the agent to read `.env` (refused) and `.env.example` (allowed).

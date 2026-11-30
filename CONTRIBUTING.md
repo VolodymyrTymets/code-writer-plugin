@@ -28,9 +28,13 @@ the core does not change.
 | `agents/` | `test-runner`, `code-reviewer`, `plan-gate` (the forked, write-tool-free context `/analyze` runs in) |
 | `hooks/hooks.json` + `bin/` | 9 hooks, stdlib-only Python 3.9+; shared helpers in `bin/lib/util.py`. `bin/context-cost.py` is not a hook: it reports the lines a repo loads every session (see Context budget) |
 | `mcp/` | `base.json` — library docs (context7) and code navigation (serena) |
-| `templates/` | `docs/` templates, project `settings.json` (**the deny list lives here, not in the plugin**), PR template, CI checks (`github/workflows/agent-checks.yml`), `destructive-commands.txt`, and `stack-python/` and `stack-typescript/` destructive commands |
+| `templates/` | `docs/` templates, project `settings.json` (**the deny list lives here, not in the plugin**), PR template, CI checks (`github/workflows/agent-checks.yml`), `destructive-commands.txt`, and `stack-python/` and `stack-typescript/` destructive commands and `permissions-deny.json` (publish rules `/setup` merges into `settings.json`) |
 | `evals/` | skill eval cases for `claude plugin eval` — see `evals/README.md` |
 | `tests/` | pytest: the hook behaviour suite (`test_hooks.py`) and the structure guard (`test_structure.py`) |
+
+A permission rule with a `*` before its end is written with spaces (`Bash(tool * verb *)`): seen on Claude Code
+2.1.332, a closing `:*` is not a wildcard there, and the rule matches nothing without saying so. The tests compare
+strings, so try a new rule shape in a live session with a stand-in program on `PATH`.
 
 Skills are **flat on purpose**: nesting inside a plugin's `skills/` is not a documented Claude Code feature.
 The plugin's `rules/`, `templates/` and `mcp/` directories, by contrast, are not read by Claude Code at all — they

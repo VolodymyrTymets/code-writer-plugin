@@ -61,10 +61,11 @@ A stack already installed by an earlier `/setup` (its block appended to those fi
 
 - `rules/stack-python/protected-paths.md` to `.claude/rules/protected-paths.python.md`, plus this repo's own generated or binary output (compiled UI resources, model files, stubs) under its headings.
 - `templates/stack-python/destructive-commands.py.txt` to `.claude/rules/destructive-commands.python.txt`, plus anything this repo can do irreversibly (copying to a device, wiping a data directory).
+- Merge the `permissions.deny` entries of `templates/stack-python/permissions-deny.json` into `.claude/settings.json`: add only entries not already there and remove none. If a later run drops this stack, list these entries for the human and leave them in place.
 
 ## Step 5 — Settings and verification
 
-- Add this stack's allow/ask entries to `.claude/settings.json`: the install, lint and test commands, and `Bash(<manager> add:*)` / `Bash(pip install:*)` under `ask`. The stack layer does not touch `permissions.deny`.
+- Add this stack's allow/ask entries to `.claude/settings.json`: the install, lint and test commands, and `Bash(<manager> add:*)` / `Bash(pip install:*)` under `ask`. Change no deny rule here: this stack's are merged in step 4.
 - Confirm the hooks fire: a bare `pip install x` must be blocked (outside an active venv), and a requirements-file install inside the venv must pass.
 - `grep -r '{{' CLAUDE.md .claude/` returns nothing.
 - Run every command in the map.
@@ -74,11 +75,12 @@ A stack already installed by an earlier `/setup` (its block appended to those fi
 - [ ] The three Python rule files installed (merged with any the repo already had)
 - [ ] Stack section appended and filled; `CLAUDE.md` still under 200 lines
 - [ ] `protected-paths.python.md` and `destructive-commands.python.txt` installed, with this repo's real entries
+- [ ] This stack's `permissions-deny.json` entries are in `permissions.deny`
 - [ ] Every command in the map verified to run (or marked `none`)
 
 ## Export manifest
 
-Exactly these files are copied for `python`, each once. `.claude/rules/` gets the rule files and the two guard files under their installed names (step 4), `CLAUDE.md` gets the section.
+Exactly these files are copied for `python`, each once. `.claude/rules/` gets the rule files and the two guard files under their installed names (step 4), `.claude/settings.json` gets the deny entries (step 4), `CLAUDE.md` gets the section.
 
 - `rules/stack-python/python-tooling.md`
 - `rules/stack-python/python-core.md`
@@ -86,3 +88,4 @@ Exactly these files are copied for `python`, each once. `.claude/rules/` gets th
 - `rules/stack-python/CLAUDE.stack-section.md`
 - `rules/stack-python/protected-paths.md`
 - `templates/stack-python/destructive-commands.py.txt`
+- `templates/stack-python/permissions-deny.json`

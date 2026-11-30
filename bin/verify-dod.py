@@ -66,12 +66,13 @@ def check(name, keys, verified):
 
 
 typecheck_cmd = check('typecheck', ('typecheck', 'type-check', 'types'), v.get('typecheck'))
-lint_cmd = check('lint', ('lint', 'format'), v.get('lint'))
+lint_cmd = check('lint', ('lint',), v.get('lint'))
+format_cmd = check('format', ('format',), v.get('format'))
 # an end-to-end run stands in for the tests as a whole, never for one label's row
 test_cmd = check('tests', ('affected tests', 'unit tests', 'tests', 'test'), v.get('test') or v.get('e2e'))
 if not v.get('executed') and not v.get('e2e'):
     missing.append('execute the change (rule B1): call the endpoint, open the page, or launch the screen — and capture the evidence')
-if not typecheck_cmd and not lint_cmd and not test_cmd and not v:
+if not typecheck_cmd and not lint_cmd and not format_cmd and not test_cmd and not v:
     missing.append('no verification of any kind was recorded, and CLAUDE.md has no command map — run /setup or state under "Not verified" why this session could not be verified')
 
 if not missing:

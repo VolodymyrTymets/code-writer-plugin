@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(npm publish:*)",
+      "Bash(npm * publish)",
+      "Bash(npm * publish *)",
+      "Bash(pnpm publish:*)",
+      "Bash(pnpm * publish)",
+      "Bash(pnpm * publish *)",
+      "Bash(yarn publish:*)",
+      "Bash(yarn * publish)",
+      "Bash(yarn * publish *)",
+      "Bash(bun publish:*)",
+      "Bash(bun * publish)",
+      "Bash(bun * publish *)"
+    ]
+  }
+}
