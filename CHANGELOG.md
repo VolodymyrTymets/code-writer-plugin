@@ -16,6 +16,12 @@ declared below the root (`yarn add` at the root of a repo whose only app uses np
 reads the command's folder and its parents instead of the root only, and no longer judges a command run outside the
 project by the root's manager. No file needs to change.
 
+**Manual step for set-up repos with JavaScript or TypeScript: copy the CI check again.** The `bypass-scan` job in
+`.github/workflows/agent-checks.yml` matched only Python suppressions and `--no-verify`. It now also fails a pull
+request that adds `@ts-ignore`, `@ts-nocheck`, `eslint-disable`, `biome-ignore`, `.only`, `.skip`, `.skipIf`,
+`.runIf`, `.todo`, `.fixme`, `xit`, `xtest` or `xdescribe` to a JavaScript or TypeScript file without `WHY:` on the same
+line. Copy `templates/github/workflows/agent-checks.yml` over yours, keeping any changes you made to it.
+
 **Set-up repos get stricter.** The protected-paths guard used to read only the first two blocks of a file, so entries
 `/setup` had appended below them (the Python ones) were ignored. They are now enforced. Unlabelled additions placed
 after the ask-first list now ask for confirmation. No file needs to change for this.

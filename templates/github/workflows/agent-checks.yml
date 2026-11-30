@@ -38,9 +38,16 @@ jobs:
         run: |
           base="origin/${{ github.event.pull_request.base.ref }}"
           git fetch -q origin "${{ github.event.pull_request.base.ref }}"
-          added=$(git diff "$base"...HEAD --unified=0 | grep -E '^\+' | grep -v '^+++' || true)
+          added() { git diff "$base"...HEAD --unified=0 -- "$@" | grep -E '^\+' | grep -v '^+++' || true; }
           patterns='# noqa|# type: ignore|# pyright: ignore|# pylint: disable|# fmt: off|@pytest\.mark\.(skip|skipif|xfail)|pytest\.(skip|xfail)\(|--no-verify'
-          bad=$(printf '%s\n' "$added" | grep -nE "$patterns" | grep -v 'WHY:' || true)
+          # JavaScript and TypeScript files only: these words are ordinary text or code elsewhere
+          js_patterns='@ts-ignore|@ts-nocheck|eslint-disable|biome-ignore'
+          js_patterns+='|(^|[^[:alnum:]_])(it|test|describe|suite)(\.[[:alpha:]]+)*\.(only|skip|skipIf|runIf|todo|fixme)([^[:alnum:]_]|$)'
+          js_patterns+='|(^|[^[:alnum:]_])(xit|xtest|xdescribe)[[:space:]]*\('
+          bad=$({
+            added . | grep -nE "$patterns" || true
+            added '*.ts' '*.tsx' '*.mts' '*.cts' '*.js' '*.jsx' '*.mjs' '*.cjs' | grep -nE "$js_patterns" || true
+          } | grep -v 'WHY:' || true)
           if [ -n "$bad" ]; then
             echo "::error::Suppressed checks added without a '// WHY:' justification (rule B3):"
             printf '%s\n' "$bad"
