@@ -869,6 +869,26 @@ def test_a_labelled_only_check_follows_its_stacks_files_outside_the_gate_paths(t
     assert one_stack_checks_asked(tmp_path, files) == asked
 
 
+@pytest.mark.parametrize('file, asked', [
+    ('vite.config.ts', []),             # excluded by name
+    ('legacy/old.ts', []),              # excluded by folder
+    ('shared/x.ts', ['typecheck (ts)']),  # a folder exception excludes only its folder
+], ids=['by-name', 'by-folder', 'elsewhere'])
+def test_a_gate_paths_exception_also_holds_outside_the_folders(tmp_path, file, asked):
+    text = NARROWED.replace('`client/**/package.json`', '`!**/*.config.ts` `!legacy/**/*.ts`')
+    assert one_stack_checks_asked(tmp_path, [file], text) == asked
+
+
+def test_running_the_labelled_row_clears_a_demand_from_outside_the_folders(tmp_path):
+    asked = gate(tmp_path, ['shared/x.ts'], ['make types-ts'], NARROWED)
+    assert not [line for line in asked if line.startswith('typecheck')]
+
+
+def test_a_check_with_a_plain_row_takes_nothing_from_outside_the_folders(tmp_path):
+    asked = gate(tmp_path, ['shared/x.ts'], [], NARROWED)
+    assert 'lint  →  make lint-py' in asked and 'lint (ts)  →  make lint-ts' not in asked
+
+
 def test_a_glob_that_names_no_file_pattern_claims_nothing_outside_its_folder(tmp_path):
     text = ONE_STACK_CHECKS + '\nGate paths (py): `api/**`\nGate paths (ts): `client/**`\n'
     assert one_stack_checks_asked(tmp_path, ['shared/x.ts'], text) == []

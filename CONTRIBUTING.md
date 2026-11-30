@@ -168,5 +168,5 @@ Their rule IDs are cited in the stack's tooling rule file.
   `ts` or `py`, never the full name (`typescript` contains `types`).
 - Each stack reference gives one ``Gate paths (<label>): `glob` ...`` line for two-stack repos. `record-activity`
   records which row ran, and `verify-dod` requires the rows of each label whose globs match an edited file. A labelled
-  row with no plain row also covers files outside those folders that match a glob's last segment. The hooks
+  row with no plain row also covers files outside every label's globs whose name matches its last segment. The hooks
   learn stacks from these lines only; without them either row satisfies the gate. A new stack adds its own line.

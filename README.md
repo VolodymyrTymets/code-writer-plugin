@@ -208,7 +208,7 @@ names each one still to run:
 
 - a row `<task> (label)` belongs to the label with the same name; a stack with no row of its own is held to the plain row;
 - a check only one stack has carries its label too (`typecheck (ts)`), so the other stack is not asked for it. No plain row
-  stands behind it, so it also covers a file outside the label's folders that is named like its files (`shared/x.ts`
+  stands behind it, so it also covers a file outside every stack's `Gate paths` that is named like its files (`shared/x.ts`
   for `client/**/*.{ts,tsx}`). Without that label's `Gate paths` line such a row is never asked for;
 - run the command as the map writes it. A form that drops one of its words, or a command not in the map, counts for no row;
 - an `e2e` run does not stand in for a test row that is split by stack;

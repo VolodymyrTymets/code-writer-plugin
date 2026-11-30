@@ -29,23 +29,25 @@ def pick(*keys):
 
 paths = gate_paths(root)
 touched = [label for label, globs in paths.items() if any(matches_any(f, globs) for f in s['codeEdits'])]
-outside = [os.path.basename(f) for f in s['codeEdits'] if not any(matches_any(f, g) for g in paths.values())]
+outside = [f for f in s['codeEdits'] if not any(matches_any(f, g) for g in paths.values())]
 ran = s.get('rows') or {}
 
 
 def claimed_by_name(label):
     """Is a file outside every label's folders named like this label's files? `app/**/*.x` names `*.x`; a glob
-    ending in `*` or `**` names no file.
+    ending in `*` or `**` names no file, and a `!` exception still excludes the whole paths it names.
     """
-    names = [g.rsplit('/', 1)[-1] for g in paths[label]]
-    return any(matches_any(f, [n for n in names if n.strip('*')]) for f in outside)
+    ends = [g.rsplit('/', 1)[-1] for g in paths[label] if not g.startswith('!')]
+    names = [n for n in ends if n.strip('*')]
+    excluded = [g[1:] for g in paths[label] if g.startswith('!')]
+    return any(matches_any(os.path.basename(f), names) and not matches_any(f, excluded) for f in outside)
 
 
 def per_label(keys):
     """The rows still to run when the map splits this kind of check by label, one for each label whose files
-    were edited. A label with no row of its own is covered by the plain row. None when the map does not split
-    the kind, or no labelled file was edited: the kind as a whole is then what counts. A kind with no plain row has
-    nothing to fall back on, so there a label's row is also required for its files outside the named folders.
+    were edited. A label with no row of its own is covered by the plain row. A kind with no plain row has nothing to
+    fall back on, so there a label's row is also required for a file outside every label's globs that is named like
+    its files. None when the map does not split the kind, or no label is concerned: the kind as a whole then counts.
     """
     labelled = {}
     for key in keys:
