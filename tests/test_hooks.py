@@ -84,10 +84,8 @@ def _fixtures(tmp_path_factory):
 
 def run_in(directory, script, payload, env=None):
     """Run one hook the way Claude Code does: a JSON payload on stdin, the project dir in the environment."""
-    full_env = {**os.environ, 'CLAUDE_PROJECT_DIR': str(directory), 'CLAUDE_PLUGIN_ROOT': str(PLUGIN)}
-    if env is not None:
-        # VIRTUAL_ENV is cleared so a developer running the suite inside an active venv cannot change the outcome
-        full_env.update({'VIRTUAL_ENV': '', **env})
+    # conftest has already removed the variables a developer's shell could change an outcome with
+    full_env = {**os.environ, 'CLAUDE_PROJECT_DIR': str(directory), 'CLAUDE_PLUGIN_ROOT': str(PLUGIN), **(env or {})}
     r = subprocess.run([sys.executable, str(PLUGIN / 'bin' / script)],
                        input=json.dumps({'cwd': str(directory), 'session_id': 'test', **payload}),
                        capture_output=True, text=True, encoding='utf-8', env=full_env)

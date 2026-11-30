@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import PLUGIN as ROOT
+from conftest import CLEARED_ENV, PLUGIN as ROOT
 from lib.util import _BUCKET_BY_TASK, gate_paths, matches_any
 
 CORE_SKILLS = ['setup-project', 'feature', 'plan-feature', 'analyze-plan', 'develop-feature',
@@ -565,6 +565,45 @@ def test_setup_reports_the_context_cost_with_a_script_that_exists():
     command = 'python3 "${CLAUDE_PLUGIN_ROOT}/bin/context-cost.py" .'
     assert command in read(ROOT / 'skills' / 'setup-project' / 'SKILL.md')
     assert all((ROOT / 'bin' / s).exists() for s in CORE_SCRIPTS)
+
+
+# ---------------- test isolation ----------------
+
+# Read by a script in bin/, and left alone by the test run for the reason given.
+SET_BY_TESTS = {
+    'CLAUDE_PROJECT_DIR': 'the runner sets it to the fixture repo',
+    'CLAUDE_PLUGIN_ROOT': 'the runner sets it to this checkout',
+    'HOME': 'the tests that depend on it set it',
+}
+ENV_READ = re.compile(r"""os\.environ(?:\.get\(|\[)\s*['"](\w+)['"]""")
+ENV_ACCESS = re.compile(r'\benviron\b|\bgetenv\b|\bexpandvars\b')
+
+
+def env_reads(text):
+    """(names read from the environment, how many accesses name nothing)."""
+    names = ENV_READ.findall(text)
+    return set(names), len(ENV_ACCESS.findall(text)) - len(names)
+
+
+def test_every_environment_variable_a_script_reads_is_cleared_or_set_by_the_tests():
+    fails = []
+    for script in sorted((ROOT / 'bin').rglob('*.py')):
+        names, unnamed = env_reads(read(script))
+        if unnamed:
+            fails.append(f'{rel(script)} reads the environment in a way this test cannot name: use os.environ.get(\'NAME\')')
+        fails.extend(f'{rel(script)} reads {n}: add it to CLEARED_ENV in tests/conftest.py, or to SET_BY_TESTS with the reason'
+                     for n in sorted(names - set(CLEARED_ENV) - set(SET_BY_TESTS)))
+    report(fails)
+
+
+@pytest.mark.parametrize('line, expected', [
+    ("os.environ.get('npm_config_user_agent')", ({'npm_config_user_agent'}, 0)),
+    ('os.environ["COREPACK_HOME"]', ({'COREPACK_HOME'}, 0)),
+    ('os.environ.get(name)', (set(), 1)),
+    ("os.getenv('X')", (set(), 1)),
+])
+def test_the_environment_collector_names_a_read_or_counts_it_as_unnamed(line, expected):
+    assert env_reads(line) == expected
 
 
 # ---------------- hooks wiring ----------------
