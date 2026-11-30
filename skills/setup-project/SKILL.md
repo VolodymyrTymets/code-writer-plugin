@@ -102,7 +102,7 @@ Do not leave templates empty — an empty doc is worse than none, because the ag
 
 ## Step 7 — Hand over
 
-Open the PR with the step 6 line counts (per file and total) in its body, then tell the human: those counts and what they are (lines every session pays for), what was created, which conventions were adopted (brownfield), what still needs their input, and the workflow to use from now on (`/plan` → `/analyze` → `/implement` → `/review-pr`; the draft PR is the last stage of `/implement`). Walk the rest of the team through it — there is no onboarding command yet.
+Open the PR with the step 6 line counts (per file and total) in its body. Write that body from `.github/PULL_REQUEST_TEMPLATE.md`, with the real output of the commands you ran under `### Verification` and the gaps under `### Not verified`: the `evidence-check` job this PR installs fails it otherwise. Then tell the human: those counts and what they are (lines every session pays for), what was created, which conventions were adopted (brownfield), what still needs their input, and the workflow to use from now on (`/plan` → `/analyze` → `/implement` → `/review-pr`; the draft PR is the last stage of `/implement`). Walk the rest of the team through it — there is no onboarding command yet.
 
 ## Definition of done
 - [ ] Mode detected and confirmed

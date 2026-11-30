@@ -23,6 +23,14 @@ request that adds `@ts-ignore`, `@ts-nocheck`, `eslint-disable`, `biome-ignore`,
 line. Copy `templates/github/workflows/agent-checks.yml` over yours, keeping any changes you made to it. A pull request
 that adds the workflow also no longer fails its own scan.
 
+**Manual step for set-up repos: copy the CI check again for the ticket fix.** `evidence-check` accepted any text shaped
+like a ticket ID anywhere in the title or body, so `UTF-8` passed, and it rejected a `chore:` pull request without a
+ticket, `/setup`'s own included. A ticket now counts in the title, or at the start of a body heading or a `Ticket`,
+`Closes`, `Fixes` or `Refs` line, so **a pull request that names its ticket only in other body text now fails**. Common
+standard names (`UTF`, `ADR`, `RFC`, ...) do not count: edit `notTickets` if one is your project key. A `chore:` title
+needs no ticket; rule A5 in `CLAUDE.md` can say the same. The checks now also run again when the title or body is
+edited, so adding a ticket no longer needs a new push.
+
 **Set-up repos get stricter.** The protected-paths guard used to read only the first two blocks of a file, so entries
 `/setup` had appended below them (the Python ones) were ignored. They are now enforced. Unlabelled additions placed
 after the ask-first list now ask for confirmation. No file needs to change for this.

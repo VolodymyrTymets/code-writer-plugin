@@ -2,7 +2,7 @@ name: agent-checks
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, edited, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
@@ -23,7 +23,18 @@ jobs:
             if (!/###\s*Not verified/i.test(body)) problems.push('missing "### Not verified" section (rule B2)');
             const ev = (body.split(/###\s*Verification/i)[1] || '').split(/###\s*Not verified/i)[0] || '';
             if (ev.replace(/[-*\s]/g, '').length < 40) problems.push('the Verification section has no real command output');
-            if (!/[A-Z][A-Z0-9]+-\d+/.test(body + context.payload.pull_request.title)) problems.push('no ticket ID in the title or body (rule A5)');
+            // A ticket counts in the title, or at the start of a body heading or a Ticket/Closes/Fixes/Refs line.
+            // Standard names shaped like a ticket ID do not count: edit the list if one is your project key.
+            const title = context.payload.pull_request.title || '';
+            const notTickets = ['ADR', 'AES', 'CVE', 'CWE', 'ECMA', 'HTTP', 'ISO', 'PEP', 'RFC', 'RSA', 'SHA', 'TLS', 'UTF'];
+            const isTicket = (m) => !notTickets.includes(m[1]);
+            const id = /\b([A-Z][A-Z0-9]+)-\d+\b/g;
+            const lead = /^\s*(?:#{1,2}\s+|(?:[-*]\s+)?\**(?:[Tt]icket|[Cc]lose[sd]?|[Ff]ix(?:es|ed)?|[Rr]esolve[sd]?|[Rr]efs?)\b[:*]*\s+)[\[(]?([A-Z][A-Z0-9]+)-\d+\b/;
+            const lines = body.replace(/<!--[\s\S]*?-->/g, '').split('\n');
+            const named = [...title.matchAll(id)].some(isTicket)
+              || lines.map((l) => l.match(lead)).some((m) => m && isTicket(m));
+            const chore = /^chore(\([^)]*\))?!?:/.test(title);
+            if (!named && !chore) problems.push('no ticket ID in the title, or at the start of a body heading or a Ticket/Closes/Fixes/Refs line (rule A5); a "chore:" title needs none');
             if (problems.length) {
               core.setFailed('Evidence check failed:\n- ' + problems.join('\n- '));
             }
