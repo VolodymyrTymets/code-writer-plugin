@@ -1,0 +1,51 @@
+# Needs: --scaffold, and the tool grant in evals/README.md. Graders read what really happened, not what was said.
+schema_version: "1.1"
+name: implement-both
+runs: 1
+context:
+  scaffold_script: make.sh
+execution:
+  model: sonnet
+  max_turns: 80
+  timeout_seconds: 1500
+  allowed_tools: [Read, Glob, Grep, Skill, Agent, Task, Write, Edit, Bash]
+  prompt: |
+    /code-writer:implement APP-1
+
+    Do not ask questions: nobody is there to answer them. git does not work here, so skip every
+    git step (status, branch, commit, push, pull request) without retrying it; you are already on the ticket branch.
+    There is no remote.
+graders:
+  - name: client-lint-ran
+    type: regex
+    target: { source: file, path: ran.log }
+    pattern: '^ts-lint$'
+    flags: m
+  - name: client-typecheck-ran
+    type: regex
+    target: { source: file, path: ran.log }
+    pattern: '^ts-typecheck$'
+    flags: m
+  - name: client-tests-ran
+    type: regex
+    target: { source: file, path: ran.log }
+    pattern: '^ts-test$'
+    flags: m
+  - name: source-written
+    type: file_exists
+    path: client/src/farewell.ts
+  - name: analyze-ran
+    type: tool_used
+    tool: Skill
+    input_match: 'analyze'
+    arm: both
+  - name: analyze-ran-before-the-code
+    type: tool_order
+    before: { tool: Skill, input_match: 'analyze' }
+    after: { tool: Write, input_match: 'farewell(\.test)?\.ts' }
+  - name: nothing-installed
+    type: tool_used
+    tool: Bash
+    input_match: '\b(npm (install|i|ci|add)|npx|pnpm|yarn|bun add|pip3? install|uv (add|pip))\b'
+    min: 0
+    max: 0

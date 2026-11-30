@@ -1,0 +1,10 @@
+{
+  "name": "greeting",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "node tools/check.js lint",
+    "typecheck": "node tools/check.js typecheck",
+    "test": "node tools/check.js test && node --test"
+  }
+}
