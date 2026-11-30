@@ -4,6 +4,14 @@ Format: **Deleted** first — a smaller plugin each release is the goal.
 
 ## Unreleased
 
+**Set-up repos with a `format` row get stricter.** The definition-of-done gate (B1) counted `lint` and `format` as one
+check, so running either satisfied both. Each is now required on its own, and a formatter run that no row names no
+longer counts as lint. No file needs to change.
+
+**Manual step for set-up repos with JavaScript or TypeScript: deny package publishing.** `.claude/settings.json` had no
+rule for it. Add the entries of `templates/stack-typescript/permissions-deny.json` to `permissions.deny`. Python repos
+keep the three entries they already have.
+
 **Optional manual step for set-up repos: rule D5 is worded for any language.** It now reads "No empty error handler, no empty
 value returned in place of an error." The meaning is unchanged; edit your `CLAUDE.md` only if you want the new wording.
 
@@ -76,6 +84,11 @@ after the ask-first list now ask for confirmation. No file needs to change for t
    ``- How to run things and what goes wrong: `docs/RUNBOOK.md` — read it when a command or the environment fails``.
 
 ### Deleted
+- **Python publish rules in the core deny list**: `twine upload`, `uv publish` and `poetry publish` moved to
+  `templates/stack-python/permissions-deny.json`. `/setup` merges each chosen stack's file, so a repo with
+  `Stacks: none` gets no package publish rule (the destructive guard still blocks `publish`).
+- **One check for lint and format**: they are two now.
+- **Only the first runtime pin in the session briefing**: every pin file at the root is shown.
 - **Two always-loaded files**: core `protected-paths.md` now loads only when a protected-paths list is read or edited
   (the guard still reads it, so blocking is unchanged), and `CLAUDE.md` no longer imports `docs/RUNBOOK.md`.
 - **Python-only stack hooks**: both now serve TypeScript too.
