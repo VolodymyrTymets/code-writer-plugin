@@ -29,10 +29,12 @@ For each requirement in plan order:
 
 | Check | How | On failure |
 |-------|-----|-----------|
-| lint | the repo lint command | fix, re-run — never disable the rule |
+| static checks | the `lint` row, plus `typecheck` and `format` where the command map has them | fix, re-run — never disable the rule |
 | tests | `@test-runner` with the affected scope | fix the code; if the test was wrong, say why in the PR |
 | **execute** | call the endpoint / open the page / launch the screen (see @references/gates.md per stack) | fix, re-run |
 | scope | `git diff --stat` — does the diff match requirement N only? | revert the extras |
+
+Where the map has labelled rows such as `lint (<label>)`, also run the ones that cover the files you edited.
 
 Record the real command output as you go; you need it for the evidence block, and the Stop hook will hold you until it exists.
 
@@ -57,7 +59,7 @@ Two failed attempts at the same problem = stop and report (rule F2). State what 
 
 ## Definition of done
 - [ ] Every requirement implemented, gated and committed separately
-- [ ] Lint, affected tests green — none of them weakened
+- [ ] Every check in the command map and the affected tests green — none of them weakened
 - [ ] Change **executed** with captured evidence for each requirement
 - [ ] Docs updated in this PR
 - [ ] `review-pr` run and its findings addressed
