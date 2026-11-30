@@ -73,9 +73,9 @@ if tool_name == 'Bash':
 
         if not READS_ONLY.fullmatch(head):
             ran = rows_run(tokens, rows)
-            for n in needles:
-                if runs_command(tokens, command_tokens(n['needle'])):
-                    buckets.add(n['bucket'])
+            # only the rows this segment ran: a command that merely holds a shorter row's words is not that check
+            tasks = {r['task'] for r in ran}
+            buckets = {n['bucket'] for n in needles if n['task'] in tasks}
             if not buckets:
                 head3 = ' '.join(tokens[:3])
                 g = next((b for rx, b in GENERIC if rx.search(head3)), None)

@@ -31,8 +31,12 @@ if ticket:
 for f in ['.tool-versions', '.nvmrc', '.python-version', '.ruby-version', '.node-version', 'runtime.txt', '.sdkmanrc']:
     path = os.path.join(root, f)
     if os.path.exists(path):
-        with open(path, encoding='utf-8') as fh:
-            v = ' / '.join(fh.read().strip().split('\n')[:2])
+        try:
+            with open(path, encoding='utf-8') as fh:
+                v = ' / '.join(fh.read().strip().split('\n')[:2])
+        except (OSError, ValueError):   # one bad file must not cost the whole briefing
+            out.append(f'- ⚠️ `{f}` cannot be read - check the runtime version it should pin')
+            continue
         out.append(f'- runtime pinned by `{f}`: {v} — if your local version differs, stop and report')
 
 # Claude Code reads project MCP wiring from `.mcp.json` at the repo root only.

@@ -993,6 +993,25 @@ def test_each_stacks_format_row_is_required_for_its_own_files(tmp_path):
     assert gate(tmp_path, ['a.tsx'], TS_CHECKS + ['make fmt-py'], text) == ['format (ts)  →  make fmt-ts']
 
 
+def test_a_format_command_that_holds_the_lint_commands_words_does_not_count_as_lint(tmp_path):
+    text = '| Task | Command |\n|---|---|\n| lint | `ruff check .` |\n| format | `ruff check . --select I` |\n'
+    assert gate(tmp_path, ['a.py'], ['ruff check . --select I'], text) == ['lint  →  ruff check .']
+
+
+@pytest.mark.parametrize('commands, missing', [
+    (PY_CHECKS + ['make types-ts'], ['format  →  make fmt-py']),
+    (PY_CHECKS + ['make types-ts', 'make fmt-py'], []),
+])
+def test_the_plain_format_row_is_required_for_the_first_stacks_files(tmp_path, commands, missing):
+    text = TWO_STACKS + '| format | `make fmt-py` |\n| format (ts) | `make fmt-ts` |\n' + GATE_PATHS
+    assert gate(tmp_path, ['a.py'], commands, text) == missing
+
+
+def test_running_a_stacks_format_row_clears_it(tmp_path):
+    text = TWO_STACKS + '| format | `make fmt-py` |\n| format (ts) | `make fmt-ts` |\n' + GATE_PATHS
+    assert gate(tmp_path, ['a.tsx'], TS_CHECKS + ['make fmt-ts'], text) == []
+
+
 def test_a_map_without_a_format_row_never_asks_for_format():
     s = 'dod-noformat'
     record(wrote('src/a.py'), s)
@@ -1151,6 +1170,31 @@ def test_the_briefing_shows_every_runtime_pin_the_repo_has_and_stays_short(tmp_p
     assert shown == pins
     assert all(f'v{n}.1' in r.out for n in range(len(pins)))
     assert len(r.out.split('\n')) <= 31, 'briefing must stay under 30 lines'
+
+
+@pytest.mark.parametrize('break_it', [
+    lambda f: f.write_bytes('20'.encode('utf-16')), lambda f: f.mkdir()], ids=['utf-16', 'directory'])
+def test_an_unreadable_pin_file_does_not_cost_the_briefing(tmp_path, break_it):
+    break_it(tmp_path / '.nvmrc')
+    (tmp_path / '.python-version').write_text('3.12\n')
+    r = run_in(tmp_path, 'session-context.py', {'hook_event_name': 'SessionStart', 'source': 'startup'})
+    assert r.code == 0, r.err
+    assert '`.nvmrc` cannot be read' in r.out and '3.12' in r.out and '- workflow:' in r.out
+
+
+def test_a_full_briefing_with_every_pin_keeps_its_last_line(tmp_path):
+    for name in PIN_FILES:
+        (tmp_path / name).write_text('1\n')
+    (tmp_path / '.claude').mkdir()
+    (tmp_path / '.claude' / '.mcp.json').write_text('{}')
+    (tmp_path / '.mcp.json').write_text('{"mcpServers": {"a": {}}}')
+    (tmp_path / 'CLAUDE.md').write_text(CLAUDE_MD)
+    _init_repo(tmp_path)
+    _git(tmp_path, 'switch', '-q', '-c', 'feat/APK-7-x')
+    (tmp_path / 'dirty').write_text('x')
+    r = run_in(tmp_path, 'session-context.py', {'hook_event_name': 'SessionStart', 'source': 'startup'})
+    lines = r.out.strip().split('\n')
+    assert len(lines) <= 30 and lines[-1].startswith('- workflow:'), r.out
 
 
 def test_the_briefing_names_only_commands_this_plugin_ships():

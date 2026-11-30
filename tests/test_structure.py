@@ -798,7 +798,7 @@ DENY_CLASSES = [
     ('credential files at any depth', r'^Read\(\./\*\*/[^)]*(credentials|service-account|id_rsa)'),
     ('merging, approving or un-drafting a PR from the shell (rule A4)', r'^Bash\(gh pr (merge|review|ready):'),
     ('merging a PR through an MCP server (rule A4 - the guard-git hook only inspects Bash)', r'^mcp__[\w*]*merge'),
-    ('publishing or submitting a build (rule C4)', r'^Bash\((twine upload|uv publish|poetry publish|gh release create):'),
+    ('publishing or submitting a build (rule C4)', r'^Bash\(gh release create:'),
     ('force-pushing (rule A1)', r'^Bash\(git push --force'),
 ]
 
@@ -838,7 +838,8 @@ def test_the_project_settings_template_denies_what_no_other_layer_blocks():
 # Publishing a package is language knowledge, so each stack ships its own rules and /setup merges them in.
 STACK_DENY = {
     'python': ['twine upload', 'uv publish', 'poetry publish'],
-    'typescript': ['npm publish', 'pnpm publish', 'yarn publish', 'yarn npm publish', 'bun publish'],
+    # the `*` forms catch what stands between the manager and the verb: `--workspace x`, `--filter x`, `workspace x npm`
+    'typescript': [f'{tool}{gap} publish' for tool in ('npm', 'pnpm', 'yarn', 'bun') for gap in ('', ' *')],
 }
 
 
