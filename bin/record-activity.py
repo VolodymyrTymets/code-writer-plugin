@@ -32,7 +32,8 @@ READS_ONLY = re.compile(
 # head of the command, never the whole line: `sed -n '1,60p' tests/some_file` runs no tests.
 GENERIC = [
     (re.compile(r'\btypecheck\b|\btype-check\b'), 'typecheck'),
-    (re.compile(r'\blint\b|\bformat\b'), 'lint'),
+    (re.compile(r'\blint\b'), 'lint'),
+    (re.compile(r'\bformat\b'), 'format'),
     (re.compile(r'\be2e\b|\bend-to-end\b'), 'e2e'),
     (re.compile(r'\btest\b|\bspec\b'), 'test'),
     (re.compile(r'\bbuild\b|\bcompile\b'), 'build'),

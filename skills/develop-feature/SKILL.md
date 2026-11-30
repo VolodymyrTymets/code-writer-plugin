@@ -34,7 +34,7 @@ For each requirement in plan order:
 | **execute** | call the endpoint / open the page / launch the screen (see @references/gates.md per stack) | fix, re-run |
 | scope | `git diff --stat` — does the diff match requirement N only? | revert the extras |
 
-Where the map has labelled rows such as `lint (<label>)`, also run the ones that cover the files you edited. The Stop hook counts `lint` and `format` as one check, so where the map has both, run both yourself.
+Where the map has labelled rows such as `lint (<label>)`, also run the ones that cover the files you edited.
 
 Record the real command output as you go; you need it for the evidence block, and the Stop hook will hold you until it exists.
 

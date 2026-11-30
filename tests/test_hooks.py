@@ -946,6 +946,53 @@ def test_lint_is_a_gate_the_stop_is_blocked_until_it_ran():
     assert 'make lint' not in stop(s2).err, 'a run of the lint command satisfies the gate'
 
 
+# ---------------- `format` is a check of its own (I11) ----------------
+
+LINT_AND_FORMAT = """| Task | Command |
+|---|---|
+| lint | `make lint` |
+| format | `make fmt-check` |
+| unit tests | `make test` |
+"""
+
+
+@pytest.mark.parametrize('ran_check, missing', [
+    ('make lint', 'format  →  make fmt-check'), ('make fmt-check', 'lint  →  make lint')])
+def test_lint_and_format_do_not_stand_in_for_each_other(tmp_path, ran_check, missing):
+    assert gate(tmp_path, ['a.py'], [ran_check, 'make test'], LINT_AND_FORMAT) == [missing]
+
+
+def test_running_both_lint_and_format_leaves_neither_outstanding(tmp_path):
+    assert gate(tmp_path, ['a.py'], ['make lint', 'make fmt-check', 'make test'], LINT_AND_FORMAT) == []
+
+
+@pytest.mark.parametrize('formatter', ['ruff format --check .', 'pnpm format'])
+def test_a_formatter_run_no_row_names_never_satisfies_lint(tmp_path, formatter):
+    text = '| Task | Command |\n|---|---|\n| lint | `make lint` |\n'
+    assert gate(tmp_path, ['a.py'], [formatter], text) == ['lint  →  make lint']
+
+
+def test_a_map_with_format_and_no_lint_asks_for_it_by_its_own_name(tmp_path):
+    text = '| Task | Command |\n|---|---|\n| format | `make fmt-check` |\n'
+    assert gate(tmp_path, ['a.py'], [], text) == ['format  →  make fmt-check']
+
+
+@pytest.mark.parametrize('task', ['lint and format', 'static analysis'])
+def test_a_combined_or_static_analysis_row_still_counts_as_lint(tmp_path, task):
+    (tmp_path / 'CLAUDE.md').write_text(f'| Task | Command |\n|---|---|\n| {task} | `make check` |\n')
+    assert [r['bucket'] for r in util.command_rows(str(tmp_path))] == ['lint']
+
+
+def test_a_failed_format_run_retires_format_and_keeps_lint(tmp_path):
+    assert gate(tmp_path, ['a.py'], ['make lint', 'make fmt-check', 'make test', crashed('make fmt-check')],
+                LINT_AND_FORMAT) == ['format  →  make fmt-check']
+
+
+def test_each_stacks_format_row_is_required_for_its_own_files(tmp_path):
+    text = TWO_STACKS + '| format | `make fmt-py` |\n| format (ts) | `make fmt-ts` |\n' + GATE_PATHS
+    assert gate(tmp_path, ['a.tsx'], TS_CHECKS + ['make fmt-py'], text) == ['format (ts)  →  make fmt-ts']
+
+
 def test_a_map_without_a_format_row_never_asks_for_format():
     s = 'dod-noformat'
     record(wrote('src/a.py'), s)
