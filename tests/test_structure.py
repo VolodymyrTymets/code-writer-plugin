@@ -258,6 +258,45 @@ def test_rules_library_layers_budgets_and_required_stack_rules():
     report(fails, warns)
 
 
+# the changelog is history and docs/features are working notes: both may name a file that is gone
+def shipped_markdown() -> list:
+    roots = [walk(ROOT / d) for d in ('agents', 'rules', 'skills', 'templates')]
+    return [p for p in sum(roots, []) if p.suffix == '.md'] + [ROOT / f for f in ('README.md', 'CONTRIBUTING.md')]
+
+
+# a rule file named by its library path, by its installed path, or as the testing rules by bare name
+_RULE_REFERENCE = re.compile(r'\brules/(core|stack-[a-z]+)/([\w.-]+\.md)\b|\.claude/rules/([\w-]+\.md)\b|`(testing\.md)`')
+_RULE_CITATION = re.compile(r'(?:\btesting rule|`testing\.md` rule) (\d+)')
+
+
+def test_every_referenced_rule_file_exists():
+    names = {p.name for p in walk(ROOT / 'rules')}
+    fails = []
+    for p in shipped_markdown():
+        for m in _RULE_REFERENCE.finditer(read(p)):
+            layer, library_name, installed, bare = m.groups()
+            found = (ROOT / 'rules' / layer / library_name).exists() if layer else (installed or bare) in names
+            if not found:
+                fails.append(f'{rel(p)} refers to "{m.group(0)}", which does not exist')
+    report(fails)
+
+
+def test_every_cited_testing_rule_number_exists():
+    core = ROOT / 'rules' / 'core' / 'testing.md'
+    numbers = set(re.findall(r'^(\d+)\. ', read(core), re.M)) if core.exists() else set()
+    fails = [f'{rel(p)} cites testing rule {n}, which rules/core/testing.md does not have'
+             for p in shipped_markdown() for n in _RULE_CITATION.findall(read(p)) if n not in numbers]
+    report(fails)
+
+
+@pytest.mark.parametrize('file', ['src/orders.test.ts', 'web/src/a.spec.tsx', 'tests/test_orders.py', 'api/orders_test.py',
+                                  'pkg/orders_test.go', 'src/test/java/OrdersTest.java', 'app/__tests__/a.js'])
+def test_the_core_testing_rules_load_for_test_files_only(file):
+    globs = rule_globs(ROOT / 'rules' / 'core' / 'testing.md')
+    assert matches_any(file, globs), f'{file} is not covered by {globs}'
+    assert not matches_any('src/orders/latest.py', globs)
+
+
 def rule_globs(path) -> list:
     return re.findall(r'^\s+- "([^"]+)"$', frontmatter(path) or '', re.M)
 
@@ -497,8 +536,8 @@ def test_every_export_stays_under_the_context_ceiling(tmp_path, stacks):
     # a counter that silently counts nothing would pass any ceiling
     imported = ('AGENT_TOOLING', 'ARCHITECTURE', 'BUSINESS_MODEL', 'DOMAIN_GLOSSARY')
     assert {f'templates/{doc}.md' for doc in imported} <= set(counted)
-    # installed, but no session carries them: the hook reads the list itself, CLAUDE.md only points at the runbook
-    on_demand = {'rules/core/protected-paths.md', 'templates/RUNBOOK.md'}
+    # installed, but no session carries them: path-scoped rules, and CLAUDE.md only points at the runbook
+    on_demand = {'rules/core/protected-paths.md', 'rules/core/testing.md', 'templates/RUNBOOK.md'}
     assert on_demand <= set(build_export(ROOT, stacks, tmp_path).values())
     assert not on_demand & set(counted)
     failure = budget_failure(stacks, total, counted)

@@ -117,10 +117,11 @@ The hooks read that table and never hardcode tooling. The definition-of-done gat
 blocks, the session briefing shows them, the subagents run them. `/setup` fills it; keep it true — a wrong entry is
 worse than an empty one, and a task the repo does not have is written `none`.
 
-Two more files extend the guards per repo:
+Rule files in `.claude/rules/`; the last four extend the guards per repo:
 
 | File | Purpose | Written by |
 |------|---------|------------|
+| `.claude/rules/testing.md` | Testing rules for every stack: what a test must prove, mocking boundaries, determinism, skips | `/setup` |
 | `.claude/rules/protected-paths.md` | Never-write and ask-first globs every repo has: secrets, generated code, CI and container files | `/setup` — plus this repo's generated, vendored and platform paths |
 | `.claude/rules/protected-paths.<stack>.md` | The same for one stack: dependency directories, lockfiles, build output | `/setup`, one per chosen stack |
 | `.claude/rules/destructive-commands.txt` | One regex per line of irreversible commands specific to this repo, blocked as C4 | `/setup` seeds it |
@@ -199,7 +200,7 @@ names each one still to run:
 What `/setup` installs competes with your code for the model's context window, and not all of it equally:
 
 - **Every session:** `CLAUDE.md` and the `docs/` files it imports.
-- **Only when a matching file is touched:** the stack rules, and the universal `protected-paths.md` (when a
+- **Only when a matching file is touched:** `testing.md`, the stack rules, and the universal `protected-paths.md` (when a
   protected-paths list is read or edited). The guard reads the lists itself, so blocking does not depend on this.
 - **Only when opened:** `docs/RUNBOOK.md`, which `CLAUDE.md` points at.
 
