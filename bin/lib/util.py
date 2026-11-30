@@ -35,6 +35,24 @@ def project_dir(payload: dict | None = None) -> str:
     return os.environ.get('CLAUDE_PROJECT_DIR') or (payload or {}).get('cwd') or os.getcwd()
 
 
+def folders_below(root: str):
+    """The folders up to two levels under `root`, level by level and each level sorted, skipping dependency and
+    hidden ones: where a repo keeps its separate apps.
+    """
+    level = [os.path.realpath(root)]
+    for _ in range(2):
+        found = []
+        for d in level:
+            try:
+                with os.scandir(d) as entries:
+                    found += [e.path for e in entries if e.is_dir(follow_symlinks=False)
+                              and not e.name.startswith('.') and e.name not in ('node_modules', 'venv', 'env')]
+            except OSError:
+                pass
+        level = sorted(found)
+        yield from level
+
+
 def block(rule: str, message: str, alternative: str | None = None) -> None:
     """Block the action: stderr becomes the feedback the agent sees."""
     lines = [f'[code-writer] BLOCKED by rule {rule}: {message}']

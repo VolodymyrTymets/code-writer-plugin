@@ -1216,6 +1216,45 @@ def test_the_briefing_shows_every_runtime_pin_the_repo_has_and_stays_short(tmp_p
     assert len(r.out.split('\n')) <= 31, 'briefing must stay under 30 lines'
 
 
+def pins_shown(repo):
+    r = run_in(repo, 'session-context.py', {'hook_event_name': 'SessionStart', 'source': 'startup'})
+    assert r.code == 0, r.err
+    assert len(r.out.split('\n')) <= 31, r.out
+    return [line.split('`')[1] for line in r.out.splitlines() if line.startswith('- runtime pinned by ')], r.out
+
+
+def put_pin(repo, name, text='1\n'):
+    (repo / name).parent.mkdir(parents=True, exist_ok=True)
+    (repo / name).write_text(text)
+
+
+def test_the_briefing_shows_pins_kept_in_app_folders_root_first_then_level_by_level(tmp_path):
+    for name in ['client/.nvmrc', 'api/.python-version', 'api/web/.nvmrc', '.tool-versions']:
+        put_pin(tmp_path, name)
+    assert pins_shown(tmp_path)[0] == ['.tool-versions', 'api/.python-version', 'client/.nvmrc', 'api/web/.nvmrc']
+
+
+def test_the_briefing_ignores_pins_in_dependency_hidden_and_deeper_folders(tmp_path):
+    for name in ['node_modules/a/.nvmrc', 'api/venv/.python-version', 'env/.nvmrc', '.cache/.nvmrc', 'a/b/c/.nvmrc']:
+        put_pin(tmp_path, name)
+    assert pins_shown(tmp_path)[0] == []
+
+
+def test_many_pins_are_cut_off_and_counted(tmp_path):
+    for n in range(12):
+        put_pin(tmp_path, f'apps/a{n:02}/.nvmrc')
+    shown, out = pins_shown(tmp_path)
+    assert shown == [f'apps/a{n:02}/.nvmrc' for n in range(8)]
+    assert '- and 4 more runtime pin files' in out and '- workflow:' in out
+
+
+def test_an_unreadable_pin_in_an_app_folder_is_reported_by_its_path(tmp_path):
+    (tmp_path / 'client' / '.nvmrc').mkdir(parents=True)
+    put_pin(tmp_path, 'api/.python-version', '3.12\n')
+    shown, out = pins_shown(tmp_path)
+    assert shown == ['api/.python-version'] and '`client/.nvmrc` cannot be read' in out
+
+
 @pytest.mark.parametrize('break_it', [
     lambda f: f.write_bytes('20'.encode('utf-16')), lambda f: f.mkdir()], ids=['utf-16', 'directory'])
 def test_an_unreadable_pin_file_does_not_cost_the_briefing(tmp_path, break_it):
