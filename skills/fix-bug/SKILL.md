@@ -37,7 +37,7 @@ State the cause in one sentence before you write the fix. If you cannot, you hav
 
 - The regression test now passes, and it **failed before** — show both.
 - Run the full affected test scope; a fix that breaks a neighbour is not a fix.
-- Run every other check the command map has (`lint`, `typecheck`, `format`, and the labelled rows covering the files you edited) — each is a B1 gate.
+- Run every other check the command map has (`lint`, `typecheck`, `format`, and the labelled rows covering the files you edited) — B1 requires each. The Stop hook counts `lint` and `format` as one check, so run both yourself.
 - **Execute** the real path (rule B1): the request, the page, the screen.
 - Check for siblings: grep for the same wrong pattern elsewhere. Report them, fix only if trivially in scope.
 - Ask whether this class of bug can be made impossible: a type, a lint rule, a hook, a DB constraint (rule P1 escalation ladder). Propose it in the PR — this is how a fix stops recurring.

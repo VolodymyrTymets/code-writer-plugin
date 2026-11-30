@@ -723,7 +723,7 @@ def test_a_typecheck_row_added_to_the_core_template_is_a_gate_for_a_typescript_r
 
 
 def test_the_core_template_without_a_typecheck_row_asks_a_python_repo_for_no_type_check(tmp_path):
-    template_repo(tmp_path, 'python', PY_VALUES)
+    template_repo(tmp_path, 'python', PY_VALUES, '| typecheck | `none` |')
     assert sorted(util.command_map(str(tmp_path))) == ['affected tests', 'install', 'lint', 'unit tests']
     r = stop_after(tmp_path, 'p1', 'src/a.py', EXECUTED)
     assert r.code == 2

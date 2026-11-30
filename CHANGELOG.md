@@ -4,8 +4,8 @@ Format: **Deleted** first — a smaller plugin each release is the goal.
 
 ## Unreleased
 
-**Optional manual step for set-up repos: rule D5 is worded for any language.** It now reads "No empty error handler, no
-silently returned empty value." The meaning is unchanged; edit your `CLAUDE.md` only if you want the new wording.
+**Optional manual step for set-up repos: rule D5 is worded for any language.** It now reads "No empty error handler, no empty
+value returned in place of an error." The meaning is unchanged; edit your `CLAUDE.md` only if you want the new wording.
 
 **Manual step for set-up repos: Serena never started.** `.mcp.json` launched it from `serena-mcp`, an npm package that
 does not exist. Replace the `serena` entry in your repo's `.mcp.json` with the one in `mcp/base.json`. Each developer
