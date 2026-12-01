@@ -719,6 +719,41 @@ def test_a_wrong_readme_install_list_fails(tmp_path, find, replace):
     assert readme_install_fails(readme.replace(find, replace), tmp_path)
 
 
+# ---------------- CONTRIBUTING says what adding a stack takes ----------------
+
+# the test lists a stack has to be added to, and the plugin's own files no export manifest can name
+STACK_TEST_LISTS = ['REQUIRED_STACK_RULES', 'STACK_HOOKS', 'INSTALLED', 'ANSWERS', 'ANSWER_ROWS', 'STACK_DENY',
+                    'STACK_TERMS', 'FIXTURE_LOGS', 'optional_files', 'tests/test_hooks.py', 'PYTHON_ONLY', 'TS_VALUES',
+                    'NODE_LOCKS']
+STACK_PLUGIN_FILES = ['skills/setup-project/references/stack-<name>.md', 'skills/setup-project/SKILL.md',
+                      'bin/guard-dependency-manager.py', 'bin/format-changed.py', 'bin/session-context.py',
+                      'templates/github/workflows/agent-checks.yml', 'evals/fixtures/build.py',
+                      '.claude-plugin/plugin.json', '.claude-plugin/marketplace.json']
+
+
+def generalised(path: str) -> str:
+    """A TypeScript manifest path as any stack's: <name> for the stack, <abbr> for its short form."""
+    path = path.replace('stack-typescript', 'stack-<name>').replace('/ts-', '/<abbr>-')
+    return path.replace('testing-ts.md', 'testing-<abbr>.md').replace('.ts.txt', '.<abbr>.txt')
+
+
+def stack_checklist_fails(contributing: str) -> list:
+    part = readme_part(contributing, '### Adding a stack')
+    names = [generalised(p) for p in export_manifest('typescript')] + STACK_PLUGIN_FILES + STACK_TEST_LISTS
+    return [f'"Adding a stack" does not name {n}' for n in names if f'`{n}`' not in part]
+
+
+def test_the_stack_checklist_names_every_file_and_test_list():
+    report(stack_checklist_fails(read(ROOT / 'CONTRIBUTING.md')))
+
+
+@pytest.mark.parametrize('name', ['STACK_DENY', 'rules/stack-<name>/<abbr>-core.md'])
+def test_a_stack_checklist_with_a_name_removed_fails(name):
+    text = read(ROOT / 'CONTRIBUTING.md')
+    assert text.count(f'`{name}`') >= 1
+    assert stack_checklist_fails(text.replace(f'`{name}`', 'x'))
+
+
 # The universal list is no longer in context unprompted, and it holds a repo's own no-touch zones.
 @pytest.mark.parametrize('path', ['agents/code-reviewer.md', 'skills/analyze-plan/references/gate-checklist.md',
                                   'skills/review-pr/SKILL.md', 'skills/review-pr/references/review-checklist.md'])
