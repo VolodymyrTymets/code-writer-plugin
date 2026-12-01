@@ -171,18 +171,69 @@ Rule files in `.claude/rules/`; the last four extend the guards per repo:
 
 The guards read every file of each kind. In a protected-paths file, a fenced block counts under the latest
 `Never write` or `Ask first` heading, and a `!` line carves an exception (e.g. `.env.example`) from its own file only.
-With `Stacks: none` nothing covers lockfiles or build output until you add them.
+With `Stacks: none`, lockfiles and build output are covered only by what `/setup` or you add for this repo.
+
+### What each answer installs
+
+**Python** is the first list plus the second, **TypeScript** the first plus the third, **Both** all three, each file
+once. **`Stacks: none`** (any other stack) gets the first list only. The plugin ships no lockfile or build-output paths for
+it: `/setup` adds your repo's own to `protected-paths.md`.
+
+#### Every repo
+
+| Installed file | What it is |
+|----------------|------------|
+| `CLAUDE.md` | the constitution and the command map, with one short section per chosen stack |
+| `.claude/settings.json` | the plugin enabled, and the permission deny list, with each chosen stack's publish rules merged in |
+| `.mcp.json` | the MCP servers |
+| `.claude/rules/testing.md` | testing rules for every stack |
+| `.claude/rules/protected-paths.md` | never-write and ask-first paths every repo has |
+| `.claude/rules/destructive-commands.txt` | this repo's own irreversible commands |
+| `docs/ARCHITECTURE.md` | layout, data flows and environments |
+| `docs/BUSINESS_MODEL.md` | ranked goals and non-negotiables |
+| `docs/DOMAIN_GLOSSARY.md` | the project's words |
+| `docs/AGENT_TOOLING.md` | which tools may see what |
+| `docs/RUNBOOK.md` | how to run things and what goes wrong |
+| `docs/decisions/ADR-000-template.md` | the template for a decision record |
+| `docs/features/FEATURE-template.md` | the template for a feature spec |
+| `.github/PULL_REQUEST_TEMPLATE.md` | the PR body |
+| `.github/workflows/agent-checks.yml` | CI checks for evidence and bypasses |
+
+`/setup` also adds `.claude/settings.local.json` and `.claude/.state/` to `.gitignore`, and may write decision records
+about your repo in `docs/decisions/`. An existing settings file or rule file is merged into or left as it is, not overwritten.
+
+#### Python adds
+
+| Installed file | Covers |
+|----------------|--------|
+| `.claude/rules/python-tooling.md` | one dependency manager, the project venv, pinned versions, ruff, new dependencies |
+| `.claude/rules/python-core.md` | type hints, error handling, logging, resources, concurrency, configuration |
+| `.claude/rules/testing-python.md` | pytest layout, fixtures, mocking boundaries, determinism, skips |
+| `.claude/rules/protected-paths.python.md` | dependency directories, lockfiles, build output |
+| `.claude/rules/destructive-commands.python.txt` | irreversible commands of the stack, blocked as C4 |
+
+#### TypeScript adds
+
+| Installed file | Covers |
+|----------------|--------|
+| `.claude/rules/ts-tooling.md` | one package manager, lockfile installs, pinned runtime, compiler and lint config, new dependencies |
+| `.claude/rules/ts-core.md` | no `any`, validation at boundaries, errors, promises, modules, configuration |
+| `.claude/rules/testing-ts.md` | runner conventions, typed fakes, mocking boundaries, determinism, skips |
+| `.claude/rules/protected-paths.typescript.md` | dependency directories, lockfiles, build output |
+| `.claude/rules/destructive-commands.typescript.txt` | registry changes, release tools, over-the-air updates and commands that drop database contents, blocked as C4 |
+
+#### Only where a framework is used
+
+| Installed file | Added when a `package.json` lists |
+|----------------|-----------------------------------|
+| `.claude/rules/ts-react.md` | `react` |
+| `.claude/rules/ts-nestjs.md` | `@nestjs/core` |
+| `.claude/rules/ts-react-native.md` | `react-native` |
 
 ### The Python layer
 
-`/setup` copies three rule files from `rules/stack-python/` into `.claude/rules/`; they load only when a matching
-path is touched:
-
-| File | Covers |
-|------|--------|
-| `python-tooling.md` | one dependency manager, the project venv, pinned versions, ruff, new dependencies |
-| `python-core.md` | type hints, error handling, logging, resources, concurrency, configuration |
-| `testing-python.md` | pytest layout, fixtures, mocking boundaries, determinism, skips |
+Its files are listed under [What each answer installs](#what-each-answer-installs); the rules load only when a matching
+path is touched.
 
 Two hooks belong to the layer: `guard-dependency-manager` (pip, uv, poetry or pipenv — whichever the repo declares)
 and `format-changed`, which runs `ruff format` on an edited `.py` file **only** when the repo declares a `[format]`
@@ -191,17 +242,7 @@ serve TypeScript (below).
 
 ### The TypeScript layer
 
-`/setup` copies three rule files from `rules/stack-typescript/` into `.claude/rules/`:
-
-| File | Covers |
-|------|--------|
-| `ts-tooling.md` | one package manager, lockfile installs, pinned runtime, compiler and lint config, new dependencies |
-| `ts-core.md` | no `any`, validation at boundaries, errors, promises, modules, configuration |
-| `testing-ts.md` | runner conventions, typed fakes, mocking boundaries, determinism, skips |
-
-`ts-react.md`, `ts-nestjs.md` and `ts-react-native.md` are added only when a `package.json` lists `react`,
-`@nestjs/core` or `react-native`. `destructive-commands.typescript.txt` blocks registry changes, release tools,
-over-the-air updates and commands that drop database contents.
+Its files, the framework ones included, are listed under [What each answer installs](#what-each-answer-installs).
 
 The same two hooks serve this layer, each command judged only by its own ecosystem:
 
@@ -248,6 +289,16 @@ What `/setup` installs competes with your code for the model's context window, a
 - **Only when a matching file is touched:** `testing.md`, the stack rules, and the universal `protected-paths.md` (when a
   protected-paths list is read or edited). The guard reads the lists itself, so blocking does not depend on this.
 - **Only when opened:** `docs/RUNBOOK.md`, which `CLAUDE.md` points at.
+
+| Answer | Lines loaded in every session |
+|--------|-------------------------------|
+| Python | 207 |
+| TypeScript | 208 |
+| Both | 216 |
+| `Stacks: none` | 199 |
+
+These count the files as shipped; your `CLAUDE.md` and `docs/` grow once you fill them. A second stack adds few lines
+here, because stack rules load only on matching files.
 
 `/setup` reports the always-loaded line count, per file and in total. Choose only the stacks the repo uses. The docs it
 imports grow as you fill them, so keep them short.

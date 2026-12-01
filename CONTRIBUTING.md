@@ -128,8 +128,53 @@ Rules of thumb:
    skill, into the layer lists in `tests/test_structure.py`; if not, to `rules/core/`.
 2. Project-specific knowledge never enters this repo (rule G2). Generalise it first.
 3. `claude plugin validate ./ --strict` plus both test suites before opening a PR.
-4. `CHANGELOG.md` leads with **what was deleted** — a smaller core each quarter is the goal. A release that needs a
-   manual step in existing installs says so at the top of its entry.
+4. `CHANGELOG.md`: a release entry's first `###` heading is **Deleted** — a smaller core each release is the goal.
+   Manual steps for existing installs come right after it, under their own heading. An `## Unreleased` entry is not
+   held to this.
+
+### Adding a stack
+
+`<name>` is the stack's name (`typescript`), `<abbr>` its short form (`ts`), which labels command-map rows and rule
+IDs. This is what the last stack needed; check the list against an existing one as you go. Python is not fully
+regular: its labels and rule IDs say `py`, but its rule files are `python-tooling.md`, `python-core.md` and
+`testing-python.md` (its destructive file is `destructive-commands.py.txt`).
+
+**The layer**
+
+- [ ] `rules/stack-<name>/<abbr>-tooling.md`, `rules/stack-<name>/<abbr>-core.md`,
+      `rules/stack-<name>/testing-<abbr>.md`, each with `paths:`; optional framework files beside them, installed only
+      for a repo that uses the framework
+- [ ] `rules/stack-<name>/CLAUDE.stack-section.md`: short, no command-map rows, rule IDs no other stack uses
+- [ ] `rules/stack-<name>/protected-paths.md`: lockfiles, dependency directories, build output
+- [ ] `templates/stack-<name>/destructive-commands.<abbr>.txt`
+- [ ] `templates/stack-<name>/permissions-deny.json`: the publish rules, with the wildcard form of the Layout section
+
+**`/setup`**
+
+- [ ] `skills/setup-project/references/stack-<name>.md`: detection, placeholders, the `Gate paths (<abbr>)` line, the
+      merge of the deny rules, and an `## Export manifest` (plus `## Optional files` if any)
+- [ ] `skills/setup-project/SKILL.md`: the detection and the answer in step 1.5, and the stack in step 4.5
+
+**Hooks and CI**
+
+- [ ] `bin/guard-dependency-manager.py` and `bin/format-changed.py`, with the stack's rule IDs cited in its tooling file
+- [ ] `bin/session-context.py`: the runtime pin file, if the stack has its own
+- [ ] `templates/github/workflows/agent-checks.yml`: the stack's ways of bypassing a check
+
+**Tests** (in `tests/test_structure.py` unless said otherwise)
+
+- [ ] `REQUIRED_STACK_RULES`, `STACK_HOOKS`, `INSTALLED`, `ANSWERS`, `ANSWER_ROWS`, `STACK_DENY`, `STACK_TERMS`,
+      `STACK_TERMS_CASED` and `PROSE_TERMS` (the words core must not use), and the expected `optional_files` list; the cases that name each stack's label
+- [ ] `tests/test_hooks.py`: a case for every hook change, and the per-stack tables such as `PYTHON_ONLY`,
+      `TYPESCRIPT_ONLY`, `PY_VALUES`, `TS_VALUES` and `NODE_LOCKS`
+- [ ] the `CONTEXT_CEILING` check passes for every answer (see Context budget)
+
+**Evals and docs**
+
+- [ ] `evals/fixtures/build.py` and a case that runs `/implement` on the new stack, with its checks in `FIXTURE_LOGS`
+- [ ] `README.md`: the stack's list under "What each answer installs" and its row under "What it costs in context"
+- [ ] `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` descriptions, the Layout table above and
+      `.claude/CLAUDE.md`
 
 ## Guard rule files
 

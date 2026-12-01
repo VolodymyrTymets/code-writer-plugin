@@ -1,145 +1,11 @@
 # Changelog
 
-Format: **Deleted** first — a smaller plugin each release is the goal.
+Format: each release entry starts with **Deleted** — a smaller plugin each release is the goal. Manual steps for
+existing installs come right after it. An `## Unreleased` entry is not held to this.
 
-## Unreleased
+## 0.2.1 — 2026-12-01
 
-**A plan nobody signed no longer passes the approval gate (F4).** The plan template showed an example `Approved-by:`
-line inside a comment, and the hook read it as a signature, so a plan copied from the template counted as approved. A
-signature is now a line of its own starting `Approved-by:`, outside HTML comments, code blocks and backticks, indented at
-most three spaces, whose value starts with a name or `@handle`. `TBD`, `pending`, `________` and similar no longer
-count, and a plan that is not UTF-8 no longer crashes the hook, which let the write through. **Set-up repos:** a plan
-signed only in a comment or a code block, with a tab or four spaces, or with a value in brackets or bold now blocks. A
-plan copied from the old template and never signed was not gated; it is now.
-
-**`/implement` always runs `/analyze` first.** In the evals it wrote code without running the gate. It now runs it
-before the first write to code, also for a signed plan, unless the conversation already holds a PASS for the plan as
-it is.
-
-**Breaking for set-up repos: the plan gate's rule ID is now F4, not B4.** B4 also meant "stop when the correct fix is
-bigger than the ticket" in the constitution, and keeps that meaning. The hooks update with the plugin; your `CLAUDE.md`
-does not. **Manual step:** copy the F4 line from `rules/core/CLAUDE.template.md` into section F of your `CLAUDE.md`.
-Rule IDs otherwise stay stable; this one is changed because it had two meanings.
-
-**The plugin has an icon.** `.claude-plugin/icon.png`.
-
-**A new plan always has a line to sign.** In the evals `/plan` sometimes wrote its own approval text instead of the
-empty `Approved-by:` line, when it had not read its template. A `Write` that creates a plan without that line, or a
-signature, is now refused (F4). **Set-up repos:** an agent that writes plans in another shape must add the line. This
-includes a new `plan.md` that is not a ticket's, in a folder with a digit in its name, such as `docs/v2/plan.md`.
-
-**An agent can no longer sign a plan unseen.** An edit that adds an `Approved-by:` line to a plan, and every shell or
-MCP write to a plan, now asks the person, also in `/feature`'s approval step, and is refused where nobody can be asked. It asks rather than blocks so that
-`/feature` can still record an approval. A script, a copy, a move or a path the hook cannot follow can still place a signature (see the README).
-
-**The plan gate covers any ticket that has a plan.** It read only tickets shaped like `APP-1`, so a branch such as
-`feat/T8-evals` was never gated. It now matches the branch name against the plan folders that have a digit in their
-name. **Set-up repos:** an unsigned plan on such a branch starts to block. That includes a `plan.md` that is not a
-ticket's, such as `docs/v2/plan.md` on a branch `feat/api-v2-x`: sign it, or move it out of those folders.
-
-**Evals.** `claude plugin eval` now has three cases: `/plan` on a TypeScript repo and `/implement` on a TypeScript and
-on a two-stack repo. They are run by hand, see `evals/README.md`.
-
-**Manual step for set-up repos with two stacks: label a check only one stack has.** A plain `typecheck` or `format`
-row is demanded of both stacks, so a change in one is sent to the other's check. Rename it in `CLAUDE.md` to
-`typecheck (ts)`, `format (py)` and the like, and keep the `Gate paths` lines: without them such a row is never asked
-for. End each glob in a file pattern (`client/**/*.{ts,tsx}`, not `client/**`), so the check also covers such files
-outside those folders.
-
-**Optional manual step for set-up repos: rule D7.** It no longer asks for i18n keys in a repo that has no i18n. To get
-the new wording, copy the D7 line from `rules/core/CLAUDE.template.md` into your `CLAUDE.md`.
-
-The session briefing now also shows runtime pin files up to two folders below the root, at most eight. No file needs to
-change.
-
-**Set-up repos with a `format` row get stricter.** The definition-of-done gate (B1) counted `lint` and `format` as one
-check, so running either satisfied both. Each is now required on its own, and a formatter run that no row names no
-longer counts as lint. No file needs to change.
-
-**Manual step for set-up repos: deny package publishing.** Add the entries of your stacks'
-`templates/stack-<stack>/permissions-deny.json` to `permissions.deny`. JavaScript and TypeScript repos had no rule at
-all. Python repos had only the plain forms, so `uv --directory api publish` was not denied.
-
-**The destructive guard blocks more.** `publish` is now found behind options and `workspace <name>`, as in
-`pnpm --filter x publish`, which passed before. A command where `publish` is the value of an option, or follows a flag
-and its argument, such as `pytest -q -k publish` or `docker build -t publish .`, is blocked too. Common file commands
-(`cp`, `mv`, `ln`, `rsync`, `tar`, `diff`, `chmod` and the like) are not affected. TypeScript repos: copy
-`templates/stack-typescript/destructive-commands.ts.txt` again to also block `yarn workspaces foreach ... npm publish`
-and `pnpm exec npm publish`.
-
-**The deny rules are broader than the guard.** A rule such as `Bash(uv * publish)` or `Bash(npm * publish)` also denies
-`uv run pytest -k publish` and a script named `publish`. Remove or narrow a rule that gets in the way.
-
-**Optional manual step for set-up repos: rule D5 is worded for any language.** It now reads "No empty error handler, no empty
-value returned in place of an error." The meaning is unchanged; edit your `CLAUDE.md` only if you want the new wording.
-
-**Manual step for set-up repos: Serena never started.** `.mcp.json` launched it from `serena-mcp`, an npm package that
-does not exist. Replace the `serena` entry in your repo's `.mcp.json` with the one in `mcp/base.json`. Each developer
-needs [uv](https://docs.astral.sh/uv/getting-started/installation/) installed. The new entry pins Serena to 1.7.0,
-because 2.x replaces the separate tools with `serena_repl`, which runs arbitrary Python past the path and plan guards.
-If you run Serena 2.x from your own config, those guards do not cover its writes.
-
-**Repos with projects in subfolders get stricter.** The dependency guard now blocks the wrong manager when it is only
-declared below the root (`yarn add` at the root of a repo whose only app uses npm), in a Python subfolder
-(`cd api && poetry add`) and behind a directory flag (`yarn --cwd client add`, `poetry -C api add`). The Python side now
-reads the command's folder and its parents instead of the root only, and no longer judges a command run outside the
-project by the root's manager. No file needs to change.
-
-**Manual step for set-up repos with JavaScript or TypeScript: copy the CI check again.** The `bypass-scan` job in
-`.github/workflows/agent-checks.yml` matched only Python suppressions and `--no-verify`. It now also fails a pull
-request that adds `@ts-ignore`, `@ts-nocheck`, `eslint-disable`, `biome-ignore`, `.only`, `.skip`, `.skipIf`,
-`.runIf`, `.todo`, `.fixme`, `xit`, `xtest` or `xdescribe` to a JavaScript or TypeScript file without `WHY:` on the same
-line. Copy `templates/github/workflows/agent-checks.yml` over yours, keeping any changes you made to it. A pull request
-that adds the workflow also no longer fails its own scan.
-
-**Manual step for set-up repos: copy the CI check again for the ticket fix.** `evidence-check` accepted any text shaped
-like a ticket ID anywhere in the title or body, so `UTF-8` passed, and it rejected a `chore:` pull request without a
-ticket, `/setup`'s own included. A ticket now counts in the title, or at the start of a body heading or a `Ticket`,
-`Closes`, `Fixes` or `Refs` line, so **a pull request that names its ticket only in other body text now fails**. Common
-standard names (`UTF`, `ADR`, `RFC`, ...) do not count: edit `notTickets` if one is your project key. A `chore:` title
-needs no ticket; rule A5 in `CLAUDE.md` can say the same. The checks now also run again when the title or body is
-edited, so adding a ticket no longer needs a new push.
-
-**Manual step for set-up repos: add the testing rules.** `/setup`, `/write-tests`, `/fix-bug`, the `test-runner`
-agent and the Python testing rules referred to `rules/core/testing.md`, which was never in the plugin. It exists now
-and loads only when a test file is touched. Copy it to `.claude/rules/testing.md`; if your repo already has its own
-file there, keep yours and check that rules 3, 5 and 12 still say what the citations expect (reproduce before fixing
-and never mock the unit under test; deterministic, no re-running a flaky test; assert on values).
-
-**Quoted paths no longer slip past the path guard.** `echo x > "my dir/.env"` was not seen as a write, and in
-`> "api"/.env` only `api` was checked. Quoted and escaped words are now read as one path, also after `2>`, `&>` and `>|`,
-which the plan guard and the definition-of-done gate see too. No file needs to change.
-
-**`$HOME` and `~` are read as the home folder.** A shell write to `"$HOME/elsewhere/.env"` is no longer blocked as if
-it were inside the repo, and `"$HOME"/path/to/repo/.env`, which passed unchecked, is now blocked. Other variables are
-not resolved: such a path is still blocked when it looks protected, and the message says to spell it out. No file needs
-to change.
-
-**The git and dependency guards block less.** They let the same print-or-search lines through. All three command
-guards, the destructive one included, no longer read the message of `git commit` and `git tag` or the title and body
-of `gh pr` and `gh issue`. No file needs to change.
-
-**The destructive guard blocks less.** A line that only prints or searches, such as `grep -rn "helm push" docs/` or
-`echo "run terraform apply by hand"`, is no longer blocked when nothing on it can run the text. This covers the
-repo-declared patterns too. Heredocs, `python3 -c` and anything else that contains the text stay blocked, as intended
-(README, "Mentioning a destructive command"). No file needs to change.
-
-**Set-up repos get stricter.** The protected-paths guard used to read only the first two blocks of a file, so entries
-`/setup` had appended below them (the Python ones) were ignored. They are now enforced. Unlabelled additions placed
-after the ask-first list now ask for confirmation. No file needs to change for this.
-
-**Optional manual step for set-up repos, to load less in every session.** Do not copy the new
-`protected-paths.md` over yours: that would erase the entries added for your repo. Instead:
-
-1. Add these two lines to the frontmatter of `.claude/rules/protected-paths.md`:
-
-   ```yaml
-   paths:
-     - ".claude/rules/protected-paths*.md"
-   ```
-
-2. In `CLAUDE.md`, replace the line that imports `@docs/RUNBOOK.md` with
-   ``- How to run things and what goes wrong: `docs/RUNBOOK.md` — read it when a command or the environment fails``.
+Everything since 0.1.0, the rename that carried version 0.2.0 included.
 
 ### Deleted
 - **Python publish rules in the core deny list**: `twine upload`, `uv publish` and `poetry publish` moved to
@@ -167,10 +33,107 @@ after the ask-first list now ask for confirmation. No file needs to change for t
 - The `typecheck` row and `{{CMD_TYPECHECK}}`: no Python repo this plugin targets runs one by default.
 - The `build-validator` agent (typecheck and build runner); `test-runner` and `code-reviewer` remain.
 
+### Upgrading a set-up repo
+
+**Manual step for repos with JavaScript or TypeScript that were set up before: run `/setup` again.** Version 0.2.0
+had no TypeScript layer. A re-run asks the stack, installs the layer and its guard files, and writes the `Stacks:`
+line and, for two stacks, the `Gate paths` lines. Review its pull request as you would the first one.
+
+- **From 0.1.0:** renamed to `code-writer`. Install with `claude plugin install code-writer@code-writer`; existing
+  users must reinstall and change `rln-agent@rln` in their `enabledPlugins`. Hook messages are prefixed `[code-writer]`
+  and the plan gate is `code-writer:plan-gate`. The description now says Python and TypeScript projects.
+
+**Breaking for set-up repos: the plan gate's rule ID is now F4, not B4.** B4 also meant "stop when the correct fix is
+bigger than the ticket" in the constitution, and keeps that meaning. The hooks update with the plugin; your `CLAUDE.md`
+does not. **Manual step:** copy the F4 line from `rules/core/CLAUDE.template.md` into section F of your `CLAUDE.md`.
+Rule IDs otherwise stay stable; this one is changed because it had two meanings.
+
+**Manual step for set-up repos with two stacks: label a check only one stack has.** A plain `typecheck` or `format`
+row is demanded of both stacks, so a change in one is sent to the other's check. Rename it in `CLAUDE.md` to
+`typecheck (ts)`, `format (py)` and the like, and keep the `Gate paths` lines: without them such a row is never asked
+for. End each glob in a file pattern (`client/**/*.{ts,tsx}`, not `client/**`), so the check also covers such files
+outside those folders.
+
+**Optional manual step for set-up repos: rule D7.** It no longer asks for i18n keys in a repo that has no i18n. To get
+the new wording, copy the D7 line from `rules/core/CLAUDE.template.md` into your `CLAUDE.md`.
+
+**Manual step for set-up repos: deny package publishing.** Add the entries of your stacks'
+`templates/stack-<stack>/permissions-deny.json` to `permissions.deny`. JavaScript and TypeScript repos had no rule at
+all. Python repos had only the plain forms, so `uv --directory api publish` was not denied.
+
+**The deny rules are broader than the guard.** A rule such as `Bash(uv * publish)` or `Bash(npm * publish)` also denies
+`uv run pytest -k publish` and a script named `publish`. Remove or narrow a rule that gets in the way.
+
+**Optional manual step for set-up repos: rule D5 is worded for any language.** It now reads "No empty error handler, no empty
+value returned in place of an error." The meaning is unchanged; edit your `CLAUDE.md` only if you want the new wording.
+
+**Manual step for set-up repos: Serena never started.** `.mcp.json` launched it from `serena-mcp`, an npm package that
+does not exist. Replace the `serena` entry in your repo's `.mcp.json` with the one in `mcp/base.json`. Each developer
+needs [uv](https://docs.astral.sh/uv/getting-started/installation/) installed. The new entry pins Serena to 1.7.0,
+because 2.x replaces the separate tools with `serena_repl`, which runs arbitrary Python past the path and plan guards.
+If you run Serena 2.x from your own config, those guards do not cover its writes.
+
+**Manual step for set-up repos with JavaScript or TypeScript: copy the CI check again.** The `bypass-scan` job in
+`.github/workflows/agent-checks.yml` matched only Python suppressions and `--no-verify`. It now also fails a pull
+request that adds `@ts-ignore`, `@ts-nocheck`, `eslint-disable`, `biome-ignore`, `.only`, `.skip`, `.skipIf`,
+`.runIf`, `.todo`, `.fixme`, `xit`, `xtest` or `xdescribe` to a JavaScript or TypeScript file without `WHY:` on the same
+line. Copy `templates/github/workflows/agent-checks.yml` over yours, keeping any changes you made to it. A pull request
+that adds the workflow also no longer fails its own scan.
+
+**Manual step for set-up repos: copy the CI check again for the ticket fix.** `evidence-check` accepted any text shaped
+like a ticket ID anywhere in the title or body, so `UTF-8` passed, and it rejected a `chore:` pull request without a
+ticket, `/setup`'s own included. A ticket now counts in the title, or at the start of a body heading or a `Ticket`,
+`Closes`, `Fixes` or `Refs` line, so **a pull request that names its ticket only in other body text now fails**. Common
+standard names (`UTF`, `ADR`, `RFC`, ...) do not count: edit `notTickets` if one is your project key. A `chore:` title
+needs no ticket; rule A5 in `CLAUDE.md` can say the same. The checks now also run again when the title or body is
+edited, so adding a ticket no longer needs a new push.
+
+**Manual step for set-up repos: add the testing rules.** `/setup`, `/write-tests`, `/fix-bug`, the `test-runner`
+agent and the Python testing rules referred to `rules/core/testing.md`, which was never in the plugin. It exists now
+and loads only when a test file is touched. Copy it to `.claude/rules/testing.md`; if your repo already has its own
+file there, keep yours and check that rules 3, 5 and 12 still say what the citations expect (reproduce before fixing
+and never mock the unit under test; deterministic, no re-running a flaky test; assert on values).
+
+**Optional manual step for set-up repos, to load less in every session.** Do not copy the new
+`protected-paths.md` over yours: that would erase the entries added for your repo. Instead:
+
+1. Add these two lines to the frontmatter of `.claude/rules/protected-paths.md`:
+
+   ```yaml
+   paths:
+     - ".claude/rules/protected-paths*.md"
+   ```
+
+2. In `CLAUDE.md`, replace the line that imports `@docs/RUNBOOK.md` with
+   ``- How to run things and what goes wrong: `docs/RUNBOOK.md` — read it when a command or the environment fails``.
+
+**A plan nobody signed no longer passes the approval gate (F4).** The plan template showed an example `Approved-by:`
+line inside a comment, and the hook read it as a signature, so a plan copied from the template counted as approved. A
+signature is now a line of its own starting `Approved-by:`, outside HTML comments, code blocks and backticks, indented at
+most three spaces, whose value starts with a name or `@handle`. `TBD`, `pending`, `________` and similar no longer
+count, and a plan that is not UTF-8 no longer crashes the hook, which let the write through. **Set-up repos:** a plan
+signed only in a comment or a code block, with a tab or four spaces, or with a value in brackets or bold now blocks. A
+plan copied from the old template and never signed was not gated; it is now.
+
+**A new plan always has a line to sign.** In the evals `/plan` sometimes wrote its own approval text instead of the
+empty `Approved-by:` line, when it had not read its template. A `Write` that creates a plan without that line, or a
+signature, is now refused (F4). **Set-up repos:** an agent that writes plans in another shape must add the line. This
+includes a new `plan.md` that is not a ticket's, in a folder with a digit in its name, such as `docs/v2/plan.md`.
+
+**The plan gate covers any ticket that has a plan.** It read only tickets shaped like `APP-1`, so a branch such as
+`feat/T8-evals` was never gated. It now matches the branch name against the plan folders that have a digit in their
+name. **Set-up repos:** an unsigned plan on such a branch starts to block. That includes a `plan.md` that is not a
+ticket's, such as `docs/v2/plan.md` on a branch `feat/api-v2-x`: sign it, or move it out of those folders.
+
 ### Added
 - **Context budget**: `bin/context-cost.py` lists the lines a repo loads in every session (`CLAUDE.md`, its `@`
   imports and rule files without `paths:`). `/setup` runs it and reports the result, and the structure test fails a
   Python, TypeScript or Both export above 250 lines. CONTRIBUTING and README explain what loads when.
+
+**The plugin has an icon.** `.claude-plugin/icon.png`.
+
+**Evals.** `claude plugin eval` now has three cases: `/plan` on a TypeScript repo and `/implement` on a TypeScript and
+on a two-stack repo. They are run by hand, see `evals/README.md`.
 
 ### Changed
 - `/analyze`, `/review-pr` and `code-reviewer` now read the protected-paths lists before checking C3.
@@ -192,9 +155,6 @@ after the ask-first list now ask for confirmation. No file needs to change for t
   The definition-of-done gate (B1) then requires the rows of every stack whose files were edited and names each missing
   one; an `e2e` run no longer stands in for a split test row. Without the lines, either row satisfies the gate.
 - `/setup` asks first which stack the repo uses (TypeScript, Python or Both), detecting from `pyproject.toml`, `requirements*.txt`, `package.json` and `tsconfig.json`, and records `Stacks: python, typescript` in `CLAUDE.md`. Only the chosen stacks' files are copied, each once. Repos set up earlier get the line inferred and inserted on a re-run. `references/stack-typescript.md` is added.
-- Renamed to `code-writer`, version 0.2.0. Install with `claude plugin install code-writer@code-writer`; existing
-  users must reinstall and change `rln-agent@rln` in their `enabledPlugins`. Hook messages are prefixed `[code-writer]`
-  and the plan gate is `code-writer:plan-gate`. The description now says Python and TypeScript projects.
 - Hooks and tests are Python. `bin/*.py` use only the standard library and run as `python3 bin/<name>.py` (Python 3.9+),
   with the same rule IDs and block messages. `tests/` is pytest (`requirements-dev.txt`), same cases as before plus
   parametrised variants. The old and new helpers were compared on a shared corpus (0 differences) and the old and new
@@ -208,6 +168,65 @@ after the ask-first list now ask for confirmation. No file needs to change for t
   hooks are generic. The opt-in `format-changed` hook does not read the map and is unchanged.
 - The map parser reads `none` as "no such task" (it used to demand a command literally named `none`) and accepts a
   note after the backticked command, so `` `ruff check .` (report only) `` is no longer dropped.
+
+**`/implement` always runs `/analyze` first.** In the evals it wrote code without running the gate. It now runs it
+before the first write to code, also for a signed plan, unless the conversation already holds a PASS for the plan as
+it is.
+
+**An agent can no longer sign a plan unseen.** An edit that adds an `Approved-by:` line to a plan, and every shell or
+MCP write to a plan, now asks the person, also in `/feature`'s approval step, and is refused where nobody can be asked. It asks rather than blocks so that
+`/feature` can still record an approval. A script, a copy, a move or a path the hook cannot follow can still place a signature (see the README).
+
+The session briefing now also shows runtime pin files up to two folders below the root, at most eight. No file needs to
+change.
+
+**Set-up repos with a `format` row get stricter.** The definition-of-done gate (B1) counted `lint` and `format` as one
+check, so running either satisfied both. Each is now required on its own, and a formatter run that no row names no
+longer counts as lint. No file needs to change.
+
+**Repos with projects in subfolders get stricter.** The dependency guard now blocks the wrong manager when it is only
+declared below the root (`yarn add` at the root of a repo whose only app uses npm), in a Python subfolder
+(`cd api && poetry add`) and behind a directory flag (`yarn --cwd client add`, `poetry -C api add`). The Python side now
+reads the command's folder and its parents instead of the root only, and no longer judges a command run outside the
+project by the root's manager. No file needs to change.
+
+**Quoted paths no longer slip past the path guard.** `echo x > "my dir/.env"` was not seen as a write, and in
+`> "api"/.env` only `api` was checked. Quoted and escaped words are now read as one path, also after `2>`, `&>` and `>|`,
+which the plan guard and the definition-of-done gate see too. No file needs to change.
+
+**`$HOME` and `~` are read as the home folder.** A shell write to `"$HOME/elsewhere/.env"` is no longer blocked as if
+it were inside the repo, and `"$HOME"/path/to/repo/.env`, which passed unchecked, is now blocked. Other variables are
+not resolved: such a path is still blocked when it looks protected, and the message says to spell it out. No file needs
+to change.
+
+**The git and dependency guards block less.** They let the same print-or-search lines through. All three command
+guards, the destructive one included, no longer read the message of `git commit` and `git tag` or the title and body
+of `gh pr` and `gh issue`. No file needs to change.
+
+**The destructive guard blocks less.** A line that only prints or searches, such as `grep -rn "helm push" docs/` or
+`echo "run terraform apply by hand"`, is no longer blocked when nothing on it can run the text. This covers the
+repo-declared patterns too. Heredocs, `python3 -c` and anything else that contains the text stay blocked, as intended
+(README, "Mentioning a destructive command"). No file needs to change.
+
+**Set-up repos get stricter.** The protected-paths guard used to read only the first two blocks of a file, so entries
+`/setup` had appended below them (the Python ones) were ignored. They are now enforced. Unlabelled additions placed
+after the ask-first list now ask for confirmation. No file needs to change for this.
+
+**The destructive guard blocks more.** `publish` is now found behind options and `workspace <name>`, as in
+`pnpm --filter x publish`, which passed before. A command where `publish` is the value of an option, or follows a flag
+and its argument, such as `pytest -q -k publish` or `docker build -t publish .`, is blocked too. Common file commands
+(`cp`, `mv`, `ln`, `rsync`, `tar`, `diff`, `chmod` and the like) are not affected.
+
+### Known issues
+- A script, a copy or move over the plan, a `git` checkout or a path the plan gate cannot follow can still place a
+  signature unseen.
+- An edit can remove a plan's empty signature line, and a plan created through the shell or an MCP tool is not checked
+  for one.
+- `/plan` does not always read its template. Only the missing signature line is caught.
+- A `plan.md` that is not a ticket's, such as `docs/v2/plan.md`, is gated, and refused when new without the line.
+- A plan the gate is not allowed to read, or cannot open for another reason, crashes it, and the code write goes
+  through.
+- `/analyze` without a path, and the session briefing, read only tickets shaped like `APP-1` from the branch name.
 
 ## 0.1.0 — 2026-10-12 ·
 

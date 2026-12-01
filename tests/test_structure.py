@@ -654,6 +654,164 @@ def test_breaking_the_context_ceiling_names_the_rule_file(tmp_path, layer):
     assert f'rules/{layer}/too-big.md' in budget_failure(['typescript'], total, counted)
 
 
+# ---------------- the README says what each answer installs, and what it costs ----------------
+
+# what /setup writes that the rule lists and the budget export do not cover -> the words of /setup that write it
+WRITTEN_ELSEWHERE = {
+    '.claude/settings.json': '`.claude/settings.json` from `templates/settings.project.json`',
+    '.mcp.json': '`.mcp.json` (repo root',
+    'docs/decisions/ADR-000-template.md': '`decisions/` (+ the ADR template)',
+    'docs/features/FEATURE-template.md': '`features/`',
+    '.github/PULL_REQUEST_TEMPLATE.md': '`.github/PULL_REQUEST_TEMPLATE.md`',
+    '.github/workflows/agent-checks.yml': '`.github/workflows/agent-checks.yml`',
+}
+ANSWER_ROWS = {'Python': ['python'], 'TypeScript': ['typescript'], 'Both': ['python', 'typescript'], '`Stacks: none`': []}
+
+
+def readme_part(readme: str, title: str) -> str:
+    """The text under a heading, up to the next heading of the same or a higher level."""
+    level = len(title.split(' ')[0])
+    m = re.search(rf'^{re.escape(title)}\n(.*?)(?=^#{{1,{level}}} |\Z)', readme, re.M | re.S)
+    return m.group(1) if m else ''
+
+
+def listed_files(readme: str, group: str) -> list:
+    part = readme_part(readme_part(readme, '### What each answer installs'), f'#### {group}')
+    return sorted(re.findall(r'^\| `([^`]+)` \|', part, re.M))
+
+
+def readme_install_fails(readme: str, tmp_path) -> list:
+    skill = read(ROOT / 'skills' / 'setup-project' / 'SKILL.md')
+    # the budget export covers CLAUDE.md and docs/; the rule folder, the .txt files included, comes from /setup's lists
+    covered = [n for n in build_export(ROOT, [], tmp_path / 'every') if not n.startswith('.claude/rules/')]
+    expected = {
+        'Every repo': covered + [f'.claude/rules/{f}' for f in core_rules(skill)] + list(WRITTEN_ELSEWHERE),
+        'Python adds': [f'.claude/rules/{f}' for f in stack_rules(reference_text('python'))],
+        'TypeScript adds': [f'.claude/rules/{f}' for f in stack_rules(reference_text('typescript'))],
+        'Only where a framework is used': [f'.claude/rules/{path.rsplit("/", 1)[1]}'
+                                           for path, _ in optional_files('typescript')],
+    }
+    fails = [f'"{group}" lists {listed_files(readme, group)}, /setup installs {sorted(files)}'
+             for group, files in expected.items() if listed_files(readme, group) != sorted(files)]
+    costs = readme_part(readme, '### What it costs in context')
+    for label, stacks in ANSWER_ROWS.items():
+        total, _ = context_budget(ROOT, stacks, tmp_path / ('-'.join(stacks) or 'none'))
+        row = re.search(rf'^\| {re.escape(label)} \| (\d+) \|$', costs, re.M)
+        if not row or int(row.group(1)) != total:
+            fails.append(f'"{label}" loads {total} lines, the README says {row.group(1) if row else "nothing"}')
+    return fails
+
+
+def test_the_readme_lists_what_setup_installs_and_what_it_costs(tmp_path):
+    fails = [f'/setup no longer says "{words}": check that it still writes {path}'
+             for path, words in WRITTEN_ELSEWHERE.items() if words not in setup_text()]
+    # the two docs/ files no other check follows: the template each is copied from must still be there
+    fails += [f'templates/{path[len("docs/"):]} is gone, so /setup cannot write {path}'
+              for path in WRITTEN_ELSEWHERE if path.startswith('docs/') and not (ROOT / 'templates' / path[len('docs/'):]).exists()]
+    report(fails + readme_install_fails(read(ROOT / 'README.md'), tmp_path))
+
+
+@pytest.mark.parametrize('find, replace', [
+    ('| `.mcp.json` |', '| `extra.md` | x |\n| `.mcp.json` |'),
+    ('| `.claude/rules/python-core.md` |', '| python-core |'),
+    ('| Both | ', '| Both | 1'),
+], ids=['added', 'dropped', 'line-count'])
+def test_a_wrong_readme_install_list_fails(tmp_path, find, replace):
+    readme = read(ROOT / 'README.md')
+    assert readme.count(find) == 1
+    assert readme_install_fails(readme.replace(find, replace), tmp_path)
+
+
+# ---------------- CONTRIBUTING says what adding a stack takes ----------------
+
+# the test lists a stack has to be added to, and the plugin's own files no export manifest can name
+STACK_TEST_LISTS = ['REQUIRED_STACK_RULES', 'STACK_HOOKS', 'INSTALLED', 'ANSWERS', 'ANSWER_ROWS', 'STACK_DENY',
+                    'STACK_TERMS', 'STACK_TERMS_CASED', 'PROSE_TERMS', 'FIXTURE_LOGS', 'optional_files', 'tests/test_hooks.py', 'PYTHON_ONLY', 'TS_VALUES',
+                    'NODE_LOCKS']
+STACK_PLUGIN_FILES = ['skills/setup-project/references/stack-<name>.md', 'skills/setup-project/SKILL.md',
+                      'bin/guard-dependency-manager.py', 'bin/format-changed.py', 'bin/session-context.py',
+                      'templates/github/workflows/agent-checks.yml', 'evals/fixtures/build.py',
+                      '.claude-plugin/plugin.json', '.claude-plugin/marketplace.json']
+
+
+def generalised(path: str) -> str:
+    """A TypeScript manifest path as any stack's: <name> for the stack, <abbr> for its short form."""
+    path = path.replace('stack-typescript', 'stack-<name>').replace('/ts-', '/<abbr>-')
+    return path.replace('testing-ts.md', 'testing-<abbr>.md').replace('.ts.txt', '.<abbr>.txt')
+
+
+def stack_checklist_fails(contributing: str) -> list:
+    part = readme_part(contributing, '### Adding a stack')
+    names = [generalised(p) for p in export_manifest('typescript')] + STACK_PLUGIN_FILES + STACK_TEST_LISTS
+    return [f'"Adding a stack" does not name {n}' for n in names if f'`{n}`' not in part]
+
+
+def test_the_stack_checklist_names_every_file_and_test_list():
+    report(stack_checklist_fails(read(ROOT / 'CONTRIBUTING.md')))
+
+
+@pytest.mark.parametrize('name', ['STACK_DENY', 'rules/stack-<name>/<abbr>-core.md'])
+def test_a_stack_checklist_with_a_name_removed_fails(name):
+    text = read(ROOT / 'CONTRIBUTING.md')
+    assert text.count(f'`{name}`') >= 1
+    assert stack_checklist_fails(text.replace(f'`{name}`', 'x'))
+
+
+# ---------------- the changelog's release entries ----------------
+
+# `## X.Y.Z — date`, as the first release wrote it with a trailing dot. `## Unreleased` is no release and is not held
+RELEASE = re.compile(r'^## (\d+\.\d+\.\d+) — \d{4}-\d\d-\d\d(?: ·)?\n(.*?)(?=^## |\Z)', re.M | re.S)
+
+
+def releases(changelog: str) -> list:
+    """(version, body) of every release entry, newest first, as the file orders them."""
+    return RELEASE.findall(changelog)
+
+
+def release_order_fails(changelog: str) -> list:
+    found = releases(changelog)
+    if not found:
+        return ['CHANGELOG.md has no release entry shaped "## X.Y.Z — date"']
+    version, body = found[0]
+    headings = re.findall(r'^### (.+)$', body, re.M)
+    return [] if headings[:1] == ['Deleted'] else [f'{version} must start with "### Deleted", it has {headings}']
+
+
+def test_the_newest_release_entry_leads_with_what_was_deleted():
+    report(release_order_fails(read(ROOT / 'CHANGELOG.md')))
+
+
+def test_a_release_entry_with_something_above_deleted_fails():
+    text = read(ROOT / 'CHANGELOG.md')
+    version, body = releases(text)[0]
+    assert release_order_fails(text.replace(body, body.replace('### Deleted', '### Added\n- x\n\n### Deleted', 1)))
+    # an unreleased entry on top has nothing it must delete
+    assert not release_order_fails(text.replace('\n## ', '\n## Unreleased\n\n### Added\n- x\n\n## ', 1))
+
+
+def test_the_0_2_1_entry_lists_its_known_issues():
+    body = dict(releases(read(ROOT / 'CHANGELOG.md')))['0.2.1']
+    part = readme_part(body, '### Known issues')
+    assert len(re.findall(r'^- ', part, re.M)) == 6
+
+
+# Installed copies update only when the version moves, so it follows the newest release entry.
+def version_fails(version: str, changelog: str) -> list:
+    newest = releases(changelog)[0][0]
+    return [] if version == newest else [f'plugin.json says {version}, the newest changelog release is {newest}']
+
+
+def test_the_plugin_version_is_the_newest_release_in_the_changelog():
+    manifest = json.loads(read(ROOT / '.claude-plugin' / 'plugin.json'))
+    report(version_fails(manifest['version'], read(ROOT / 'CHANGELOG.md')))
+
+
+def test_the_version_check_skips_unreleased_and_catches_a_difference():
+    changelog = '## Unreleased\n\ntext\n\n## 1.2.3 — 2030-01-01\n\n### Deleted\n- x\n\n## 1.0.0 — 2029-01-01 ·\n'
+    assert not version_fails('1.2.3', changelog)
+    assert version_fails('1.0.0', changelog)
+
+
 # The universal list is no longer in context unprompted, and it holds a repo's own no-touch zones.
 @pytest.mark.parametrize('path', ['agents/code-reviewer.md', 'skills/analyze-plan/references/gate-checklist.md',
                                   'skills/review-pr/SKILL.md', 'skills/review-pr/references/review-checklist.md'])
