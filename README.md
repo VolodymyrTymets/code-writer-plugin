@@ -82,7 +82,8 @@ can still do it, so check the signature in the PR diff.
 
 The agent cannot create a plan with nowhere to sign: a `Write` of a new `plan.md` (same folders) needs a line
 `Approved-by:` with nothing after it, not indented and in the ordinary text, or a signature. Plans that exist are not
-checked, and a plan created through the shell or an MCP tool is not read: you get the signing question instead.
+checked, and a plan created through the shell or an MCP tool is not read: you get the signing question instead. This
+also covers a `plan.md` that is not a ticket's, such as a new `docs/v2/plan.md`.
 
 The gate knows the ticket by its plan folder: the branch name must hold the name of a folder with a `plan.md` under
 `docs/features/` (or `docs/feature/`, `docs/`), as a whole token, in any case. `feat/T8-evals` is gated by
@@ -114,7 +115,7 @@ Every block names a rule ID and the allowed alternative. The common ones:
 
 | You see | Why | What to do |
 |---------|-----|------------|
-| **F4** — plan not approved | A plan exists for the branch's ticket without a line of its own starting `Approved-by:` and signed with a name. Also: a new plan written with no empty `Approved-by:` line | Get a human decision and add the line (above). A branch that names no plan folder means the gate stays silent |
+| **F4** — plan not approved | A plan exists for the branch's ticket without a line of its own starting `Approved-by:` and signed with a name. Also: a new plan written with no empty `Approved-by:` line | Unsigned plan: get a human decision and add the line (above). A branch that names no plan folder means the gate stays silent. Refused new plan: write it again with an empty `Approved-by:` line, and do not sign it |
 | **B1** — definition of done | You are stopping with code changed but no lint / tests / execution recorded | Run the commands the message quotes from your command map (in a two-stack repo, each stack's own), **each on its own line**. `make test \| tail`, `make lint \|\| true` and `make test ; echo done` do not count — the exit code is not the tool's. After two blocks the gate hands control back to you |
 | **C3** — protected path | Secrets, lockfiles, build output, generated code — also when written through the shell (`>`, `sed -i`, `cp`) or an MCP tool | Edit the source of truth instead. Pipeline and agent-config files ask for confirmation rather than block |
 | **C4 / C5** — destructive command | `rm -rf` outside build dirs, publish/deploy, infrastructure CLIs, anything aimed at a production host | Run it yourself if it is really intended. Repo-specific patterns live in the `destructive-commands*.txt` files below. A command that only mentions one may be blocked too (see below) |

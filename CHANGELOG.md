@@ -23,7 +23,8 @@ Rule IDs otherwise stay stable; this one is changed because it had two meanings.
 
 **A new plan always has a line to sign.** In the evals `/plan` sometimes wrote its own approval text instead of the
 empty `Approved-by:` line, when it had not read its template. A `Write` that creates a plan without that line, or a
-signature, is now refused (F4). **Set-up repos:** an agent that writes plans in another shape must add the line.
+signature, is now refused (F4). **Set-up repos:** an agent that writes plans in another shape must add the line. This
+includes a new `plan.md` that is not a ticket's, in a folder with a digit in its name, such as `docs/v2/plan.md`.
 
 **An agent can no longer sign a plan unseen.** An edit that adds an `Approved-by:` line to a plan, and every shell or
 MCP write to a plan, now asks the person, also in `/feature`'s approval step, and is refused where nobody can be asked. It asks rather than blocks so that
