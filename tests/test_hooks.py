@@ -1877,6 +1877,47 @@ def test_a_branch_with_no_ticket_is_out_of_scope():
     _git(PLAN_REPO, 'switch', '-q', 'feat/APK-142-orders')
 
 
+def gate_on(tmp_path, branch_name, *folders, base='docs/features'):
+    """The gate's answer to a code write on `branch_name`, with an unsigned plan in each of `folders`."""
+    for folder in folders:
+        (tmp_path / base / folder).mkdir(parents=True)
+        (tmp_path / base / folder / 'plan.md').write_text(f'# {folder} - plan\n\nApproved-by:\n')
+    _init_repo(tmp_path)
+    _git(tmp_path, 'switch', '-q', '-c', branch_name)
+    return run_in(tmp_path, 'guard-plan-approval.py', {'tool_name': 'Write', 'tool_input': {'file_path': 'src/a.py'}})
+
+
+# A ticket is whatever the repo made a plan folder for, not one shape of name (I14).
+@pytest.mark.parametrize('branch_name,folder', [
+    ('feat/T8-evals', 'T8'), ('fix/I13-x', 'I13'), ('feat/APK-142-orders', 'APK-142'), ('feat/apk-142', 'APK-142'),
+    ('chore/ada_T8', 'T8'), ('T8', 'T8'), ('feat/42-search', '42'), ('42-search', '42'),
+])
+def test_a_branch_naming_a_plan_folder_is_gated(tmp_path, branch_name, folder):
+    r = gate_on(tmp_path, branch_name, folder)
+    assert r.code == 2 and f'docs/features/{folder}/plan.md' in r.err, r.err
+
+
+@pytest.mark.parametrize('branch_name,folder', [
+    ('fix/APK-14-x', 'APK-1'), ('fix/I13-x', 'I1'), ('feat/XT8-x', 'T8'), ('feat/auth-refresh', 'auth'),
+    ('feat/APK-42-x', '42'), ('release/v1.42', '42'), ('feat/T9-docs', 'T8'),
+])
+def test_a_folder_name_matches_whole_tokens_only(tmp_path, branch_name, folder):
+    assert gate_on(tmp_path, branch_name, folder).code == 0
+
+
+@pytest.mark.parametrize('branch_name,folders,gating', [
+    ('fix/I13-after-T8', ['T8', 'I13'], 'I13'),
+    ('feat/T8-2-more', ['T8', 'T8-2'], 'T8-2'),
+])
+def test_of_two_plan_folders_the_first_then_longest_name_in_the_branch_gates(tmp_path, branch_name, folders, gating):
+    assert f'docs/features/{gating}/plan.md' in gate_on(tmp_path, branch_name, *folders).err
+
+
+@pytest.mark.parametrize('base', ['docs/feature', 'docs'])
+def test_a_plan_in_the_other_plan_folders_gates_too(tmp_path, base):
+    assert f'{base}/T8/plan.md' in gate_on(tmp_path, 'feat/T8-x', 'T8', base=base).err
+
+
 def test_the_gate_ignores_tools_that_do_not_write_files():
     set_plan('# APK-142 - plan\n\n### R1\n')
     for payload in [{'tool_name': 'Read', 'tool_input': {'file_path': 'src/a.py'}},

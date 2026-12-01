@@ -16,6 +16,10 @@ plan copied from the old template and never signed was not gated; it is now.
 before the first write to code, also for a signed plan, unless the conversation already holds a PASS for the plan as
 it is.
 
+**The plan gate covers any ticket that has a plan.** It read only tickets shaped like `APP-1`, so a branch such as
+`feat/T8-evals` was never gated. It now matches the branch name against the plan folders that have a digit in their
+name. **Set-up repos:** an unsigned plan on such a branch starts to block.
+
 **Evals.** `claude plugin eval` now has three cases: `/plan` on a TypeScript repo and `/implement` on a TypeScript and
 on a two-stack repo. They are run by hand, see `evals/README.md`.
 

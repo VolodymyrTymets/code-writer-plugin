@@ -5,8 +5,8 @@ PreToolUse: Edit|Write|MultiEdit|NotebookEdit|Bash|mcp__.*
 Keyed to the action rather than to a list of tool names: code written through an MCP server or through
 a shell redirection is code, and used to walk past this gate untouched (review A5).
 
-Scope, deliberately narrow: it only speaks when a plan for the current ticket EXISTS and carries
-no approval signature. No ticket in the branch name, or no plan file, means no opinion - this hook
+Scope, deliberately narrow: it only speaks when the branch name holds the name of a folder with a plan that EXISTS and
+carries no approval signature. No such folder, or no plan file, means no opinion - this hook
 enforces "approved before code", not "a plan must exist" (that is /implement's precondition and
 the definition-of-done gate's job).
 
@@ -41,37 +41,48 @@ if not code:
 rel = code[0]
 
 branch = current_branch(root) or ''
-m = re.search(r'([A-Za-z][A-Za-z0-9]+-\d+)', branch)
-if not m:
-    allow()
-ticket = m.group(1).upper()
+
+
+def named_at(folder):
+    """Where the branch name holds this plan folder's name as a whole token, or None."""
+    # a bare number is a ticket only where a name starts: not the 42 of `APK-42` or `v1.42`
+    before = r'(?<![^/])' if folder.isdigit() else r'(?<![A-Za-z0-9])'
+    m = re.search(before + re.escape(folder) + r'(?![A-Za-z0-9])', branch, re.I)
+    return m.start() if m else None
 
 
 def find_plan():
-    for base in ('docs/features', 'docs/feature', 'docs'):
-        d = os.path.join(root, base)
-        if not os.path.exists(d):
-            continue
+    """The plan of the ticket the branch names. A ticket is whatever the repo made a plan folder for, so its shape is
+    not guessed: the folder needs a digit in its name, which keeps `docs/features/auth` out of every branch about auth.
+    Of two named folders the first in the branch name wins, then the longer name.
+    """
+    hits = []
+    for order, base in enumerate(('docs/features', 'docs/feature', 'docs')):
         try:
-            entries = os.listdir(d)
+            entries = os.listdir(os.path.join(root, base))
         except OSError:
             continue
-        hit = next((e for e in entries if e.upper() == ticket), None)
-        if not hit:
-            continue
-        for name in ('plan.md', 'PLAN.md'):
-            f = os.path.join(d, hit, name)
-            if os.path.exists(f):
-                with open(f, encoding='utf-8', errors='replace') as fh:    # a crash would let the write through
-                    return {'path': f'{base}/{hit}/{name}', 'text': fh.read()}
-    return None
+        for folder in entries:
+            at = named_at(folder) if re.search(r'\d', folder) else None
+            if at is None:
+                continue
+            for name in ('plan.md', 'PLAN.md'):
+                if os.path.isfile(os.path.join(root, base, folder, name)):
+                    hits.append((at, -len(folder), order, folder, f'{base}/{folder}/{name}'))
+                    break
+    if not hits:
+        return None
+    folder, path = min(hits)[3:]
+    with open(os.path.join(root, path), encoding='utf-8', errors='replace') as fh:    # a crash would let the write through
+        return {'ticket': folder, 'path': path, 'text': fh.read()}
 
 
 plan = find_plan()
 if not plan:
-    allow()                      # no plan for this ticket - not this hook's business
+    allow()                      # the branch names no plan - not this hook's business
 if APPROVAL.search(prose(plan['text'])):
     allow()                      # signed off
+ticket = plan['ticket']
 
 block(
     'B4',

@@ -14,7 +14,8 @@ Maintaining the plugin itself? See [CONTRIBUTING.md](CONTRIBUTING.md).
   virtualenv and no `pip install`. It is run by that system `python3`, not by your project's venv. Tested on macOS; on
   Windows `python3` must resolve to a real interpreter
 - A git repository. If branch names carry a ticket (`feat/ABC-142-export`), the plan gate and the session
-  briefing read it from there
+  briefing read it from there. The briefing reads tickets shaped like `ABC-142`; the plan gate reads any ticket that
+  has a plan folder (see [Approving a plan](#approving-a-plan))
 - For the MCP servers in the `.mcp.json` that `/setup` writes, on each developer's machine: Node.js (`npx`, for
   context7) and [uv](https://docs.astral.sh/uv/getting-started/installation/) (`uvx`, for Serena). Serena itself needs
   no install step: `uvx` fetches `serena-agent` on first run. The hooks work without either
@@ -71,6 +72,11 @@ such as `<name>`, `TBD`, `pending` or `________` do not count. A deliberate
 exception is written the same way, with its reason: `Approved-by: spike, no review - ABC-142`. Docs, the
 spec and the plan itself stay writable while you wait.
 
+The gate knows the ticket by its plan folder: the branch name must hold the name of a folder with a `plan.md` under
+`docs/features/` (or `docs/feature/`, `docs/`), as a whole token, in any case. `feat/T8-evals` is gated by
+`docs/features/T8/plan.md`; `fix/ABC-14-x` is not gated by `ABC-1`. A folder with no digit in its name is never matched,
+and a folder named by a number alone matches only at the start of the branch name or after a `/`.
+
 ## Commands
 
 | Command | What it does |
@@ -95,7 +101,7 @@ Every block names a rule ID and the allowed alternative. The common ones:
 
 | You see | Why | What to do |
 |---------|-----|------------|
-| **B4** — plan not approved | A plan exists for the branch's ticket without a line of its own starting `Approved-by:` and signed with a name | Get a human decision and add the line (above). No ticket in the branch or no plan file means the gate stays silent |
+| **B4** — plan not approved | A plan exists for the branch's ticket without a line of its own starting `Approved-by:` and signed with a name | Get a human decision and add the line (above). A branch that names no plan folder means the gate stays silent |
 | **B1** — definition of done | You are stopping with code changed but no lint / tests / execution recorded | Run the commands the message quotes from your command map (in a two-stack repo, each stack's own), **each on its own line**. `make test \| tail`, `make lint \|\| true` and `make test ; echo done` do not count — the exit code is not the tool's. After two blocks the gate hands control back to you |
 | **C3** — protected path | Secrets, lockfiles, build output, generated code — also when written through the shell (`>`, `sed -i`, `cp`) or an MCP tool | Edit the source of truth instead. Pipeline and agent-config files ask for confirmation rather than block |
 | **C4 / C5** — destructive command | `rm -rf` outside build dirs, publish/deploy, infrastructure CLIs, anything aimed at a production host | Run it yourself if it is really intended. Repo-specific patterns live in the `destructive-commands*.txt` files below. A command that only mentions one may be blocked too (see below) |
