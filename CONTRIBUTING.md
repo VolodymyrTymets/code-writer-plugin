@@ -128,8 +128,9 @@ Rules of thumb:
    skill, into the layer lists in `tests/test_structure.py`; if not, to `rules/core/`.
 2. Project-specific knowledge never enters this repo (rule G2). Generalise it first.
 3. `claude plugin validate ./ --strict` plus both test suites before opening a PR.
-4. `CHANGELOG.md` leads with **what was deleted** — a smaller core each quarter is the goal. A release that needs a
-   manual step in existing installs says so at the top of its entry.
+4. `CHANGELOG.md`: a release entry's first `###` heading is **Deleted** — a smaller core each release is the goal.
+   Manual steps for existing installs come right after it, under their own heading. An `## Unreleased` entry is not
+   held to this.
 
 ### Adding a stack
 

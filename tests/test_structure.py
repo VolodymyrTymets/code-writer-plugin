@@ -754,6 +754,44 @@ def test_a_stack_checklist_with_a_name_removed_fails(name):
     assert stack_checklist_fails(text.replace(f'`{name}`', 'x'))
 
 
+# ---------------- the changelog's release entries ----------------
+
+# `## X.Y.Z — date`, as the first release wrote it with a trailing dot. `## Unreleased` is no release and is not held
+RELEASE = re.compile(r'^## (\d+\.\d+\.\d+) — \d{4}-\d\d-\d\d(?: ·)?\n(.*?)(?=^## |\Z)', re.M | re.S)
+
+
+def releases(changelog: str) -> list:
+    """(version, body) of every release entry, newest first, as the file orders them."""
+    return RELEASE.findall(changelog)
+
+
+def release_order_fails(changelog: str) -> list:
+    found = releases(changelog)
+    if not found:
+        return ['CHANGELOG.md has no release entry shaped "## X.Y.Z — date"']
+    version, body = found[0]
+    headings = re.findall(r'^### (.+)$', body, re.M)
+    return [] if headings[:1] == ['Deleted'] else [f'{version} must start with "### Deleted", it has {headings}']
+
+
+def test_the_newest_release_entry_leads_with_what_was_deleted():
+    report(release_order_fails(read(ROOT / 'CHANGELOG.md')))
+
+
+def test_a_release_entry_with_something_above_deleted_fails():
+    text = read(ROOT / 'CHANGELOG.md')
+    version, body = releases(text)[0]
+    assert release_order_fails(text.replace(body, body.replace('### Deleted', '### Added\n- x\n\n### Deleted', 1)))
+    # an unreleased entry on top has nothing it must delete
+    assert not release_order_fails(text.replace('\n## ', '\n## Unreleased\n\n### Added\n- x\n\n## ', 1))
+
+
+def test_the_0_2_1_entry_lists_its_known_issues():
+    body = dict(releases(read(ROOT / 'CHANGELOG.md')))['0.2.1']
+    part = readme_part(body, '### Known issues')
+    assert len(re.findall(r'^- ', part, re.M)) == 6
+
+
 # The universal list is no longer in context unprompted, and it holds a repo's own no-touch zones.
 @pytest.mark.parametrize('path', ['agents/code-reviewer.md', 'skills/analyze-plan/references/gate-checklist.md',
                                   'skills/review-pr/SKILL.md', 'skills/review-pr/references/review-checklist.md'])
