@@ -10,7 +10,8 @@ carries no approval signature. No such folder, or no plan file, means no opinion
 enforces "approved before code", not "a plan must exist" (that is /implement's precondition and
 the definition-of-done gate's job).
 
-It also asks before a plan is signed, so that an agent does not approve its own plan unseen (I14).
+It also asks before a plan is signed, so that an agent does not approve its own plan unseen (I14), and it refuses a
+new plan that has nowhere to sign (I15).
 
 The escape is visible rather than hidden: there is no env bypass. A human writes the signature line
 into the plan itself, as ordinary text, which is durable, reviewable in the PR diff, and can say what it is
@@ -31,6 +32,9 @@ from lib.util import (read_payload, project_dir, rel_from_root, is_code_file, cu
 APPROVAL = re.compile(r'^ {0,3}Approved-by:[^\S\n]*'
                       r'(?!(?:tbd|todo|pending|not|none|n/a|awaiting|waiting|unsigned|name|your)\b)(?:@|[^\W\d_])',
                       re.M | re.I)
+
+# the line a person fills in. No indent: it is the line as the plan template has it
+UNSIGNED_LINE = re.compile(r'Approved-by:[ \t]*\r?$')
 
 # a plan the gate would read, known by its path alone: it is signed before the ticket branch exists
 PLAN_PATH = re.compile(r'docs/(?:features?/)?(?=[^/]*\d)[^/]+/plan\.md', re.I)
@@ -98,6 +102,30 @@ def signatures(text):
     return Counter(line.strip() for line in prose(text).split('\n') if APPROVAL.match(line))
 
 
+def has_signature_line(text):
+    """Whether `text` holds the empty line, in its ordinary text and as written, or a signature."""
+    ordinary = prose(text)       # keeps every line break, so the two lists stay in step
+    return bool(APPROVAL.search(ordinary)) or any(
+        UNSIGNED_LINE.match(raw) and UNSIGNED_LINE.match(read)
+        for raw, read in zip(text.split('\n'), ordinary.split('\n')))
+
+
+def require_signature_line(rel):
+    """Block a `Write` that creates the plan `rel` with nowhere to sign. A plan that exists is not judged, and a shell
+    or MCP write is not read: it gets the signing question.
+    """
+    if p.get('tool_name') != 'Write' or os.path.exists(os.path.join(root, rel)):
+        return
+    if has_signature_line(str((p.get('tool_input') or {}).get('content') or '')):
+        return
+    block(
+        'F4',
+        f'the new plan "{rel}" has no empty signature line, and a person needs a line to sign.',
+        'write the plan again with this line on its own under the title, not indented, bold or in a comment or a code '
+        'block, and with nothing after it:\nApproved-by:\nLeave it empty: the person who approves the plan fills it in.'
+    )
+
+
 def signs(rel):
     """Could this call put a new signature into the plan `rel`? The edit tools say what the file will hold, so the two
     readings are compared. A shell or MCP write does not, and the plan template already holds `Approved-by:`, so a name
@@ -135,7 +163,10 @@ if code:
 # judged where the file really is, so that a link to a plan is the plan
 real_root = os.path.realpath(root)
 real = (rel_from_root(real_root, os.path.realpath(os.path.join(real_root, rel))) for rel in targets)
-signed = next((rel for rel in real if rel and PLAN_PATH.fullmatch(rel) and signs(rel)), None)
+plans = [rel for rel in real if rel and PLAN_PATH.fullmatch(rel)]
+for rel in plans:
+    require_signature_line(rel)  # before the question: a refusal must not be softened to one
+signed = next((rel for rel in plans if signs(rel)), None)
 if signed:
     ask(f'This write can sign the plan "{signed}" (rule F4). A signature is your approval of that plan: confirm only if '
         'you approve it, or if the change adds no signature.')
