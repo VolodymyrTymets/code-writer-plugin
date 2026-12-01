@@ -4,7 +4,7 @@ Format: **Deleted** first — a smaller plugin each release is the goal.
 
 ## Unreleased
 
-**A plan nobody signed no longer passes the approval gate (B4).** The plan template showed an example `Approved-by:`
+**A plan nobody signed no longer passes the approval gate (F4).** The plan template showed an example `Approved-by:`
 line inside a comment, and the hook read it as a signature, so a plan copied from the template counted as approved. A
 signature is now a line of its own starting `Approved-by:`, outside HTML comments, code blocks and backticks, indented at
 most three spaces, whose value starts with a name or `@handle`. `TBD`, `pending`, `________` and similar no longer
@@ -15,6 +15,11 @@ plan copied from the old template and never signed was not gated; it is now.
 **`/implement` always runs `/analyze` first.** In the evals it wrote code without running the gate. It now runs it
 before the first write to code, also for a signed plan, unless the conversation already holds a PASS for the plan as
 it is.
+
+**Breaking for set-up repos: the plan gate's rule ID is now F4, not B4.** B4 also meant "stop when the correct fix is
+bigger than the ticket" in the constitution, and keeps that meaning. The hooks update with the plugin; your `CLAUDE.md`
+does not. **Manual step:** copy the F4 line from `rules/core/CLAUDE.template.md` into section F of your `CLAUDE.md`.
+Rule IDs otherwise stay stable; this one is changed because it had two meanings.
 
 **An agent can no longer sign a plan unseen.** A write that adds an `Approved-by:` line to a plan now asks the person,
 also in `/feature`'s approval step, and is refused where nobody can be asked. It asks rather than blocks so that

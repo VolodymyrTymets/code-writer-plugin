@@ -73,6 +73,7 @@ Dependency manager: **{{DEPENDENCY_MANAGER}}**. Runtime pinned by **{{RUNTIME_VE
 - **F1** When planning, ask only genuine gaps you cannot resolve from code or docs — max two rounds — then proceed and state your assumptions.
 - **F2** Escalate to a human when: acceptance criteria conflict with this constitution; a security or auth decision is involved; client data or credentials are involved; the work crosses an architectural boundary or looks like more than a day.
 - **F3** State uncertainty plainly. "I am not sure" beats a confident guess.
+- **F4** Code for a ticket with a plan is written only after a human signs its plan (`Approved-by:`). Never sign for them unasked.
 
 ## G. Data confidentiality (never relaxed)
 

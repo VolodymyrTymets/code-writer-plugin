@@ -760,7 +760,25 @@ def test_no_script_reads_a_payload_field_claude_code_does_not_send():
     report(fails)
 
 
-# ---------------- write gates: reach every way of writing (rule C3/B4) ----------------
+# ---------------- rule IDs: each one the core hooks block with is defined, with one meaning ----------------
+
+def test_every_rule_id_a_core_hook_names_is_defined_in_the_constitution():
+    template = read(ROOT / 'rules' / 'core' / 'CLAUDE.template.md')
+    defined = dict(re.findall(r'^- \*\*([A-G]\d)\*\* (.+)$', template, re.M))
+    named = {}
+    for hook in CORE_HOOKS:
+        text = read(ROOT / 'bin' / hook)
+        for rule in re.findall(r"\bblock\(\s*'([A-G]\d)'", text) + re.findall(r'\(rule ([A-G]\d)\b', text):
+            named.setdefault(rule, set()).add(hook)
+    assert named, 'no rule ID found: the patterns above no longer match how the hooks name them'
+    report([f'{", ".join(sorted(hooks))} names rule {rule}, which CLAUDE.template.md does not define'
+            for rule, hooks in sorted(named.items()) if rule not in defined])
+    # defined is not enough: the plan gate once blocked with the ID of another rule (I14)
+    gate = {rule for rule, hooks in named.items() if 'guard-plan-approval.py' in hooks}
+    assert gate == {'F4'} and 'signs its plan' in defined['F4'], (gate, defined.get('F4'))
+
+
+# ---------------- write gates: reach every way of writing (rule C3/F4) ----------------
 # A gate keyed to a list of tool names has one hole per tool that is not on the list, and MCP servers and
 # Bash were both off it. The matcher and the hook's own idea of a write must stay in step, and the two
 # write gates must be wired everywhere a write can come from.
@@ -788,7 +806,7 @@ def test_write_gates_are_wired_for_every_way_of_writing():
 # The base config once started Serena with `npx serena-mcp`, a package that does not exist on npm, so every
 # new setup got a server that never connected. The suite runs offline, so this pins the published package.
 # The version matters as much: Serena 2.x exposes `serena_repl`, which takes Python code instead of a path,
-# so a write through it passes the C3 and B4 guards. Raise the pin only after the guards can judge that.
+# so a write through it passes the C3 and F4 guards. Raise the pin only after the guards can judge that.
 
 
 def test_the_base_mcp_config_starts_serena_from_its_published_package():

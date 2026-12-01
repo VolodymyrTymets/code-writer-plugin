@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes the plan-approval gate mechanical instead of advisory (rule B4 / the /plan go-ahead).
+"""Makes the plan-approval gate mechanical instead of advisory (rule F4 / the /plan go-ahead).
 PreToolUse: Edit|Write|MultiEdit|NotebookEdit|Bash|mcp__.*
 
 Keyed to the action rather than to a list of tool names: code written through an MCP server or through
@@ -84,8 +84,9 @@ def require_signature(rel):
         return                   # no plan named by the branch, or signed off
     ticket = plan['ticket']
     block(
-        'B4',
-        f'the plan for {ticket} is not approved yet, so "{rel}" must not be written.\n'
+        'F4',
+        f'the plan for {ticket} is not approved yet, so "{rel}" must not be written: code for a ticket with a plan '
+        'waits for a human signature.\n'
         f'Plan: {plan["path"]} - no line of its own starting "Approved-by:" and signed with a name, outside comments and code blocks.',
         'present the plan (scope, requirements, risks) and get a human decision. When they approve, add the '
         'signature to the plan itself:\n  Approved-by: <name> · <YYYY-MM-DD>\n'
@@ -130,6 +131,6 @@ if code:
     require_signature(code)      # first: a block must not be softened to a question
 signed = next((rel for rel in targets if PLAN_PATH.fullmatch(rel) and signs(rel)), None)
 if signed:
-    ask(f'This write signs the plan "{signed}" (rule B4). A signature is your approval of that plan: confirm only if '
+    ask(f'This write signs the plan "{signed}" (rule F4). A signature is your approval of that plan: confirm only if '
         'you give it.')
 allow()

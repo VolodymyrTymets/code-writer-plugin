@@ -1812,7 +1812,8 @@ def approval_decision(text):
         'unclosed-fence', 'placeholder', 'comment-as-value', 'split-by-comment', 'empty-beside-comment'])
 def test_a_signature_that_is_not_ordinary_text_is_not_approval(body):
     r = approval_decision('# APK-142 - plan\n\n' + body)
-    assert r.code == 2 and 'B4' in r.err, body
+    assert r.code == 2 and 'F4' in r.err, body
+    assert 'code for a ticket with a plan waits for a human signature' in r.err
     assert 'outside comments and code blocks' in r.err and 'line of its own' in r.err
 
 
