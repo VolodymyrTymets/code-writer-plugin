@@ -2024,6 +2024,65 @@ def test_a_malformed_edit_of_a_plan_does_not_crash_the_gate(bad):
     assert gate_decision(r) == 'allow', r.out + r.err
 
 
+# ---- a new plan has somewhere to sign (I15) ----
+
+NEW_PLAN = 'docs/features/APK-7/plan.md'
+
+
+@pytest.mark.parametrize('body', [
+    'Nothing about approval.\n',
+    '**Approved-by:**\n',
+    '<!--\nApproved-by:\n-->\n',
+    '```\nApproved-by:\n```\n',
+    '    Approved-by:\n',
+    '   Approved-by:\n',
+    'Approved-by: `<name>`\n',
+    'Approved-by: TBD\n',
+    # what `/plan` wrote when it had not read its template
+    '## Approval\nApproved-by: (pending, a human adds this line)\n',
+    '## Approval\nApproved-by: (pending, a human writes `Approved-by: <name> · <date>` here)\n',
+    '## Approval\nNot yet approved. A human adds the sign-off line here.\n',
+], ids=['none', 'bold', 'comment', 'fence', 'indented-code', 'indented', 'code-span', 'placeholder', 'pending',
+        'pending-with-example', 'sentence'])
+def test_a_new_plan_with_nowhere_to_sign_is_refused(body):
+    r = run_plan('guard-plan-approval.py', writes('# APK-7 - plan\n\n' + body, NEW_PLAN))
+    assert r.code == 2 and 'F4' in r.err, r.out + r.err
+    assert '\nApproved-by:\n' in r.err and 'under the title' in r.err and 'a line to sign' in r.err
+
+
+@pytest.mark.parametrize('content', [
+    '# APK-7 - plan\n\nApproved-by:\n\n### R1\n',
+    '# APK-7 - plan\r\n\r\nApproved-by:  \r\n',
+    '# APK-7 - plan\n\n<!-- sign below -->\nApproved-by:\n',
+], ids=['bare', 'crlf-trailing-space', 'comment-above'])
+def test_a_new_plan_with_an_empty_signature_line_is_written(content):
+    assert gate_decision(run_plan('guard-plan-approval.py', writes(content, NEW_PLAN))) == 'allow'
+
+
+def test_the_shipped_template_is_a_plan_that_can_be_written():
+    r = run_plan('guard-plan-approval.py', writes(plan_from_the_template(), NEW_PLAN))
+    assert gate_decision(r) == 'allow', r.out + r.err
+
+
+def test_a_new_plan_that_is_already_signed_asks():
+    assert gate_decision(run_plan('guard-plan-approval.py', writes(SIGNED, NEW_PLAN))) == 'ask'
+
+
+def test_a_shell_write_that_creates_a_plan_asks_and_is_not_read():
+    assert gate_decision(run_plan('guard-plan-approval.py', bash(f'echo "# plan" > {NEW_PLAN}'))) == 'ask'
+
+
+@pytest.mark.parametrize('payload', [
+    writes('# plan rewritten\n', PLAN_PATH),
+    edits('Approved-by:', 'no line', PLAN_PATH),
+    writes('# spec\n', 'docs/features/APK-7/spec.md'),
+    writes('# plan\n', 'docs/features/auth/plan.md'),
+], ids=['existing-plan', 'edit', 'spec', 'no-digit-folder'])
+def test_only_a_new_plan_the_gate_reads_needs_the_line(payload):
+    set_plan(UNSIGNED)
+    assert gate_decision(run_plan('guard-plan-approval.py', payload)) == 'allow'
+
+
 def test_signing_and_writing_code_in_one_command_is_blocked_not_asked():
     set_plan(UNSIGNED)
     command = f'echo "Approved-by: Ada" >> {PLAN_PATH} && echo x > src/a.py'
