@@ -12,6 +12,10 @@ count, and a plan that is not UTF-8 no longer crashes the hook, which let the wr
 signed only in a comment or a code block, with a tab or four spaces, or with a value in brackets or bold now blocks. A
 plan copied from the old template and never signed was not gated; it is now.
 
+**`/implement` always runs `/analyze` first.** In the evals it wrote code without running the gate. It now runs it
+before the first write to code, also for a signed plan, unless the conversation already holds a PASS for the plan as
+it is.
+
 **Evals.** `claude plugin eval` now has three cases: `/plan` on a TypeScript repo and `/implement` on a TypeScript and
 on a two-stack repo. They are run by hand, see `evals/README.md`.
 
