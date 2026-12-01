@@ -654,6 +654,71 @@ def test_breaking_the_context_ceiling_names_the_rule_file(tmp_path, layer):
     assert f'rules/{layer}/too-big.md' in budget_failure(['typescript'], total, counted)
 
 
+# ---------------- the README says what each answer installs, and what it costs ----------------
+
+# what /setup writes that the rule lists and the budget export do not cover -> the words of /setup that write it
+WRITTEN_ELSEWHERE = {
+    '.claude/settings.json': '`.claude/settings.json` from `templates/settings.project.json`',
+    '.mcp.json': '`.mcp.json` (repo root',
+    'docs/decisions/ADR-000-template.md': '`decisions/` (+ the ADR template)',
+    'docs/features/FEATURE-template.md': '`features/`',
+    '.github/PULL_REQUEST_TEMPLATE.md': '`.github/PULL_REQUEST_TEMPLATE.md`',
+    '.github/workflows/agent-checks.yml': '`.github/workflows/agent-checks.yml`',
+}
+ANSWER_ROWS = {'Python': ['python'], 'TypeScript': ['typescript'], 'Both': ['python', 'typescript'], '`Stacks: none`': []}
+
+
+def readme_part(readme: str, title: str) -> str:
+    """The text under a heading, up to the next heading of the same or a higher level."""
+    level = len(title.split(' ')[0])
+    m = re.search(rf'^{re.escape(title)}\n(.*?)(?=^#{{1,{level}}} |\Z)', readme, re.M | re.S)
+    return m.group(1) if m else ''
+
+
+def listed_files(readme: str, group: str) -> list:
+    part = readme_part(readme_part(readme, '### What each answer installs'), f'#### {group}')
+    return sorted(re.findall(r'^\| `([^`]+)` \|', part, re.M))
+
+
+def readme_install_fails(readme: str, tmp_path) -> list:
+    skill = read(ROOT / 'skills' / 'setup-project' / 'SKILL.md')
+    # the budget export covers CLAUDE.md and docs/; the rule folder, the .txt files included, comes from /setup's lists
+    covered = [n for n in build_export(ROOT, [], tmp_path / 'every') if not n.startswith('.claude/rules/')]
+    expected = {
+        'Every repo': covered + [f'.claude/rules/{f}' for f in core_rules(skill)] + list(WRITTEN_ELSEWHERE),
+        'Python adds': [f'.claude/rules/{f}' for f in stack_rules(reference_text('python'))],
+        'TypeScript adds': [f'.claude/rules/{f}' for f in stack_rules(reference_text('typescript'))],
+        'Only where a framework is used': [f'.claude/rules/{path.rsplit("/", 1)[1]}'
+                                           for path, _ in optional_files('typescript')],
+    }
+    fails = [f'"{group}" lists {listed_files(readme, group)}, /setup installs {sorted(files)}'
+             for group, files in expected.items() if listed_files(readme, group) != sorted(files)]
+    costs = readme_part(readme, '### What it costs in context')
+    for label, stacks in ANSWER_ROWS.items():
+        total, _ = context_budget(ROOT, stacks, tmp_path / ('-'.join(stacks) or 'none'))
+        row = re.search(rf'^\| {re.escape(label)} \| (\d+) \|$', costs, re.M)
+        if not row or int(row.group(1)) != total:
+            fails.append(f'"{label}" loads {total} lines, the README says {row.group(1) if row else "nothing"}')
+    return fails
+
+
+def test_the_readme_lists_what_setup_installs_and_what_it_costs(tmp_path):
+    fails = [f'/setup no longer says "{words}": check that it still writes {path}'
+             for path, words in WRITTEN_ELSEWHERE.items() if words not in setup_text()]
+    report(fails + readme_install_fails(read(ROOT / 'README.md'), tmp_path))
+
+
+@pytest.mark.parametrize('find, replace', [
+    ('| `.mcp.json` |', '| `extra.md` | x |\n| `.mcp.json` |'),
+    ('| `.claude/rules/python-core.md` |', '| python-core |'),
+    ('| Both | ', '| Both | 1'),
+], ids=['added', 'dropped', 'line-count'])
+def test_a_wrong_readme_install_list_fails(tmp_path, find, replace):
+    readme = read(ROOT / 'README.md')
+    assert readme.count(find) == 1
+    assert readme_install_fails(readme.replace(find, replace), tmp_path)
+
+
 # The universal list is no longer in context unprompted, and it holds a repo's own no-touch zones.
 @pytest.mark.parametrize('path', ['agents/code-reviewer.md', 'skills/analyze-plan/references/gate-checklist.md',
                                   'skills/review-pr/SKILL.md', 'skills/review-pr/references/review-checklist.md'])
