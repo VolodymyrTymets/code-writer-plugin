@@ -1812,7 +1812,8 @@ def approval_decision(text):
         'unclosed-fence', 'placeholder', 'comment-as-value', 'split-by-comment', 'empty-beside-comment'])
 def test_a_signature_that_is_not_ordinary_text_is_not_approval(body):
     r = approval_decision('# APK-142 - plan\n\n' + body)
-    assert r.code == 2 and 'B4' in r.err, body
+    assert r.code == 2 and 'F4' in r.err, body
+    assert 'code for a ticket with a plan waits for a human signature' in r.err
     assert 'outside comments and code blocks' in r.err and 'line of its own' in r.err
 
 
@@ -1875,6 +1876,158 @@ def test_a_branch_with_no_ticket_is_out_of_scope():
     set_plan('# APK-142 - plan\n\n### R1\n')
     assert run_plan('guard-plan-approval.py', {'tool_name': 'Write', 'tool_input': {'file_path': 'src/a.py'}}).code == 0
     _git(PLAN_REPO, 'switch', '-q', 'feat/APK-142-orders')
+
+
+def gate_on(tmp_path, branch_name, *folders, base='docs/features'):
+    """The gate's answer to a code write on `branch_name`, with an unsigned plan in each of `folders`."""
+    for folder in folders:
+        (tmp_path / base / folder).mkdir(parents=True)
+        (tmp_path / base / folder / 'plan.md').write_text(f'# {folder} - plan\n\nApproved-by:\n')
+    _init_repo(tmp_path)
+    _git(tmp_path, 'switch', '-q', '-c', branch_name)
+    return run_in(tmp_path, 'guard-plan-approval.py', {'tool_name': 'Write', 'tool_input': {'file_path': 'src/a.py'}})
+
+
+# A ticket is whatever the repo made a plan folder for, not one shape of name (I14).
+@pytest.mark.parametrize('branch_name,folder', [
+    ('feat/T8-evals', 'T8'), ('fix/I13-x', 'I13'), ('feat/APK-142-orders', 'APK-142'), ('feat/apk-142', 'APK-142'),
+    ('chore/ada_T8', 'T8'), ('T8', 'T8'), ('feat/42-search', '42'), ('42-search', '42'),
+])
+def test_a_branch_naming_a_plan_folder_is_gated(tmp_path, branch_name, folder):
+    r = gate_on(tmp_path, branch_name, folder)
+    assert r.code == 2 and f'docs/features/{folder}/plan.md' in r.err, r.err
+
+
+@pytest.mark.parametrize('branch_name,folder', [
+    ('fix/APK-14-x', 'APK-1'), ('fix/I13-x', 'I1'), ('feat/XT8-x', 'T8'), ('feat/auth-refresh', 'auth'),
+    ('feat/APK-42-x', '42'), ('release/v1.42', '42'), ('release/1.2.0', '1'), ('renovate/1.x', '1'), ('feat/T9-docs', 'T8'),
+])
+def test_a_folder_name_matches_whole_tokens_only(tmp_path, branch_name, folder):
+    assert gate_on(tmp_path, branch_name, folder).code == 0
+
+
+@pytest.mark.parametrize('branch_name,folders,gating', [
+    ('fix/I13-after-T8', ['T8', 'I13'], 'I13'),
+    ('feat/T8-2-more', ['T8', 'T8-2'], 'T8-2'),
+])
+def test_of_two_plan_folders_the_first_then_longest_name_in_the_branch_gates(tmp_path, branch_name, folders, gating):
+    assert f'docs/features/{gating}/plan.md' in gate_on(tmp_path, branch_name, *folders).err
+
+
+@pytest.mark.parametrize('base', ['docs/feature', 'docs'])
+def test_a_plan_in_the_other_plan_folders_gates_too(tmp_path, base):
+    assert f'{base}/T8/plan.md' in gate_on(tmp_path, 'feat/T8-x', 'T8', base=base).err
+
+
+# ---- signing a plan is the person's call, so a write that adds a signature asks them (I14) ----
+
+PLAN_PATH = 'docs/features/APK-142/plan.md'
+UNSIGNED = '# APK-142 - plan\n\nApproved-by:\n\n### R1 do the thing\n'
+SIGNED = '# APK-142 - plan\n\nApproved-by: Ada\n\n### R1 do the thing\n'
+IN_A_COMMENT = '# APK-142 - plan\n\n<!--\nApproved-by: Ada\n-->\n'
+
+
+def writes(content, path=PLAN_PATH):
+    return {'tool_name': 'Write', 'tool_input': {'file_path': path, 'content': content}}
+
+
+def edits(old, new, path=PLAN_PATH, **more):
+    return {'tool_name': 'Edit', 'tool_input': {'file_path': path, 'old_string': old, 'new_string': new, **more}}
+
+
+def gate_decision(r):
+    assert r.code in (0, 2), r.err
+    return 'block' if r.code == 2 else 'ask' if '"permissionDecision":"ask"' in r.out else 'allow'
+
+
+@pytest.mark.parametrize('before,payload', [
+    (UNSIGNED, writes(SIGNED)),
+    (UNSIGNED, edits('Approved-by:', 'Approved-by: Ada')),
+    (UNSIGNED, edits('text that is not in the file', 'Approved-by: Ada')),
+    (UNSIGNED, {'tool_name': 'MultiEdit', 'tool_input': {'file_path': PLAN_PATH, 'edits': [
+        {'old_string': '### R1 do the thing', 'new_string': '### R1'},
+        {'old_string': 'Approved-by:', 'new_string': 'Approved-by: Ada'}]}}),
+    (IN_A_COMMENT, edits('<!--\nApproved-by: Ada\n-->', 'Approved-by: Ada')),
+    (SIGNED, edits('Approved-by: Ada', 'Approved-by: Grace')),
+    (UNSIGNED, bash(f"sed -i 's/^Approved-by:$/Approved-by:Ada/' {PLAN_PATH}")),
+    (UNSIGNED, bash(f'echo "Approved-by: Ada" >> {PLAN_PATH}')),
+    (UNSIGNED, bash('cd docs/features/APK-142 && echo "approved-BY: Ada" | tee -a plan.md')),
+    (UNSIGNED, bash(f"cat > {PLAN_PATH} <<'EOF'\nApproved-by: Ada\nEOF")),
+    (UNSIGNED, mcp('mcp__serena__replace_content', {'relative_path': PLAN_PATH, 'repl': 'Approved-by: Ada'})),
+    (UNSIGNED, bash(f"sed -i 's/by:$/by:Ada/' {PLAN_PATH}")),
+    (UNSIGNED, mcp('mcp__serena__replace_content', {'relative_path': PLAN_PATH, 'needle': 'by:$', 'repl': 'by: Ada'})),
+    (UNSIGNED, bash(f'echo "### R2" >> {PLAN_PATH}')),
+], ids=['write', 'edit', 'edit-unmatched', 'multi-edit', 'uncomment', 'another-name', 'sed', 'redirect', 'tee-after-cd',
+        'heredoc', 'mcp', 'sed-without-the-key', 'mcp-without-the-key', 'any-shell-write'])
+def test_a_write_that_signs_a_plan_asks_the_person(before, payload):
+    set_plan(before)
+    r = run_plan('guard-plan-approval.py', payload)
+    assert gate_decision(r) == 'ask', r.out + r.err
+    assert 'APK-142/plan.md' in r.out
+
+
+def plan_from_the_template():
+    text = (PLUGIN / 'skills' / 'plan-feature' / 'references' / 'plan-template.md').read_text(encoding='utf-8')
+    return text.split('## plan.md')[1].split('```markdown\n')[1].split('\n```')[0]
+
+
+@pytest.mark.parametrize('before,payload', [
+    (UNSIGNED, writes(UNSIGNED + '\n### R2\n')),
+    (UNSIGNED, writes(plan_from_the_template())),
+    (UNSIGNED, writes(IN_A_COMMENT)),
+    (SIGNED, edits('do the thing', 'do the other thing')),
+    (SIGNED, writes(SIGNED + '\n### R2\n')),
+    (UNSIGNED, bash(f'cp {PLAN_PATH} docs/features/APK-142/notes.md')),
+    (UNSIGNED, bash(f'grep Approved-by {PLAN_PATH}')),
+    (UNSIGNED, bash(f'cat {PLAN_PATH} | grep -i approved-by > /dev/null')),
+    (UNSIGNED, writes('Approved-by: Ada\n', 'docs/features/APK-142/spec.md')),
+    (UNSIGNED, writes('Approved-by: Ada\n', 'docs/features/auth/plan.md')),
+    (UNSIGNED, mcp('mcp__serena__find_symbol', {'relative_path': PLAN_PATH, 'name': 'Approved-by'})),
+], ids=['unsigned', 'template-copy', 'signature-in-comment', 'edit-elsewhere', 'rewrite-same-signature',
+        'copy-from-a-plan', 'grep', 'cat-pipe', 'not-a-plan', 'no-digit-folder', 'mcp-read'])
+def test_a_write_that_signs_nothing_asks_nothing(before, payload):
+    set_plan(before)
+    r = run_plan('guard-plan-approval.py', payload)
+    assert gate_decision(r) == 'allow', r.out + r.err
+
+
+# A plan is signed before its ticket branch exists, so the plan is known by its path, never by the branch.
+@pytest.mark.parametrize('payload', [edits('Approved-by:', 'Approved-by: Ada', 'docs/features/T8/plan.md'),
+                                     writes(SIGNED, 'docs/features/T8/plan.md'), writes(SIGNED, 'docs/T8/PLAN.md'),
+                                     bash("sed -i 's/^Approved-by:$/Approved-by: Ada/' docs/features/T8/plan.md")],
+                         ids=['edit', 'new-write', 'other-folder', 'sed'])
+@pytest.mark.parametrize('branch_name', ['main', 'chore/tidy'])
+def test_signing_asks_on_a_branch_with_no_ticket(tmp_path, branch_name, payload):
+    (tmp_path / 'docs' / 'features' / 'T8').mkdir(parents=True)
+    (tmp_path / 'docs' / 'features' / 'T8' / 'plan.md').write_text(UNSIGNED)
+    _init_repo(tmp_path)
+    if branch_name != 'main':
+        _git(tmp_path, 'switch', '-q', '-c', branch_name)
+    assert gate_decision(run_in(tmp_path, 'guard-plan-approval.py', payload)) == 'ask'
+
+
+def test_signing_through_a_link_to_a_plan_asks():
+    set_plan(UNSIGNED)
+    link = PLAN_REPO / 'notes.md'
+    link.symlink_to(plan_file())
+    try:
+        r = run_plan('guard-plan-approval.py', edits('Approved-by:', 'Approved-by: Ada', 'notes.md'))
+        assert gate_decision(r) == 'ask', r.out + r.err
+    finally:
+        link.unlink()
+
+
+@pytest.mark.parametrize('bad', [{'edits': ['x']}, {'edits': 'x'}, {'edits': [None]}], ids=['strings', 'text', 'null'])
+def test_a_malformed_edit_of_a_plan_does_not_crash_the_gate(bad):
+    set_plan(UNSIGNED)
+    r = run_plan('guard-plan-approval.py', {'tool_name': 'MultiEdit', 'tool_input': {'file_path': PLAN_PATH, **bad}})
+    assert gate_decision(r) == 'allow', r.out + r.err
+
+
+def test_signing_and_writing_code_in_one_command_is_blocked_not_asked():
+    set_plan(UNSIGNED)
+    command = f'echo "Approved-by: Ada" >> {PLAN_PATH} && echo x > src/a.py'
+    assert gate_decision(run_plan('guard-plan-approval.py', bash(command))) == 'block'
 
 
 def test_the_gate_ignores_tools_that_do_not_write_files():

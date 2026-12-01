@@ -4,13 +4,31 @@ Format: **Deleted** first — a smaller plugin each release is the goal.
 
 ## Unreleased
 
-**A plan nobody signed no longer passes the approval gate (B4).** The plan template showed an example `Approved-by:`
+**A plan nobody signed no longer passes the approval gate (F4).** The plan template showed an example `Approved-by:`
 line inside a comment, and the hook read it as a signature, so a plan copied from the template counted as approved. A
 signature is now a line of its own starting `Approved-by:`, outside HTML comments, code blocks and backticks, indented at
 most three spaces, whose value starts with a name or `@handle`. `TBD`, `pending`, `________` and similar no longer
 count, and a plan that is not UTF-8 no longer crashes the hook, which let the write through. **Set-up repos:** a plan
 signed only in a comment or a code block, with a tab or four spaces, or with a value in brackets or bold now blocks. A
 plan copied from the old template and never signed was not gated; it is now.
+
+**`/implement` always runs `/analyze` first.** In the evals it wrote code without running the gate. It now runs it
+before the first write to code, also for a signed plan, unless the conversation already holds a PASS for the plan as
+it is.
+
+**Breaking for set-up repos: the plan gate's rule ID is now F4, not B4.** B4 also meant "stop when the correct fix is
+bigger than the ticket" in the constitution, and keeps that meaning. The hooks update with the plugin; your `CLAUDE.md`
+does not. **Manual step:** copy the F4 line from `rules/core/CLAUDE.template.md` into section F of your `CLAUDE.md`.
+Rule IDs otherwise stay stable; this one is changed because it had two meanings.
+
+**An agent can no longer sign a plan unseen.** An edit that adds an `Approved-by:` line to a plan, and every shell or
+MCP write to a plan, now asks the person, also in `/feature`'s approval step, and is refused where nobody can be asked. It asks rather than blocks so that
+`/feature` can still record an approval. A script, a copy, a move or a path the hook cannot follow can still place a signature (see the README).
+
+**The plan gate covers any ticket that has a plan.** It read only tickets shaped like `APP-1`, so a branch such as
+`feat/T8-evals` was never gated. It now matches the branch name against the plan folders that have a digit in their
+name. **Set-up repos:** an unsigned plan on such a branch starts to block. That includes a `plan.md` that is not a
+ticket's, such as `docs/v2/plan.md` on a branch `feat/api-v2-x`: sign it, or move it out of those folders.
 
 **Evals.** `claude plugin eval` now has three cases: `/plan` on a TypeScript repo and `/implement` on a TypeScript and
 on a two-stack repo. They are run by hand, see `evals/README.md`.
