@@ -792,6 +792,23 @@ def test_the_0_2_1_entry_lists_its_known_issues():
     assert len(re.findall(r'^- ', part, re.M)) == 6
 
 
+# Installed copies update only when the version moves, so it follows the newest release entry.
+def version_fails(version: str, changelog: str) -> list:
+    newest = releases(changelog)[0][0]
+    return [] if version == newest else [f'plugin.json says {version}, the newest changelog release is {newest}']
+
+
+def test_the_plugin_version_is_the_newest_release_in_the_changelog():
+    manifest = json.loads(read(ROOT / '.claude-plugin' / 'plugin.json'))
+    report(version_fails(manifest['version'], read(ROOT / 'CHANGELOG.md')))
+
+
+def test_the_version_check_skips_unreleased_and_catches_a_difference():
+    changelog = '## Unreleased\n\ntext\n\n## 1.2.3 — 2030-01-01\n\n### Deleted\n- x\n\n## 1.0.0 — 2029-01-01 ·\n'
+    assert not version_fails('1.2.3', changelog)
+    assert version_fails('1.0.0', changelog)
+
+
 # The universal list is no longer in context unprompted, and it holds a repo's own no-touch zones.
 @pytest.mark.parametrize('path', ['agents/code-reviewer.md', 'skills/analyze-plan/references/gate-checklist.md',
                                   'skills/review-pr/SKILL.md', 'skills/review-pr/references/review-checklist.md'])
