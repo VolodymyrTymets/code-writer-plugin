@@ -163,8 +163,8 @@ regular: its labels and rule IDs say `py`, but its rule files are `python-toolin
 
 **Tests** (in `tests/test_structure.py` unless said otherwise)
 
-- [ ] `REQUIRED_STACK_RULES`, `STACK_HOOKS`, `INSTALLED`, `ANSWERS`, `ANSWER_ROWS`, `STACK_DENY`, `STACK_TERMS`
-      (the words core must not use), and the expected `optional_files` list; the cases that name each stack's label
+- [ ] `REQUIRED_STACK_RULES`, `STACK_HOOKS`, `INSTALLED`, `ANSWERS`, `ANSWER_ROWS`, `STACK_DENY`, `STACK_TERMS`,
+      `STACK_TERMS_CASED` and `PROSE_TERMS` (the words core must not use), and the expected `optional_files` list; the cases that name each stack's label
 - [ ] `tests/test_hooks.py`: a case for every hook change, and the per-stack tables such as `PYTHON_ONLY`,
       `TYPESCRIPT_ONLY`, `PY_VALUES`, `TS_VALUES` and `NODE_LOCKS`
 - [ ] the `CONTEXT_CEILING` check passes for every answer (see Context budget)

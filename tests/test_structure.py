@@ -705,6 +705,9 @@ def readme_install_fails(readme: str, tmp_path) -> list:
 def test_the_readme_lists_what_setup_installs_and_what_it_costs(tmp_path):
     fails = [f'/setup no longer says "{words}": check that it still writes {path}'
              for path, words in WRITTEN_ELSEWHERE.items() if words not in setup_text()]
+    # the two docs/ files no other check follows: the template each is copied from must still be there
+    fails += [f'templates/{path[len("docs/"):]} is gone, so /setup cannot write {path}'
+              for path in WRITTEN_ELSEWHERE if path.startswith('docs/') and not (ROOT / 'templates' / path[len('docs/'):]).exists()]
     report(fails + readme_install_fails(read(ROOT / 'README.md'), tmp_path))
 
 
@@ -723,7 +726,7 @@ def test_a_wrong_readme_install_list_fails(tmp_path, find, replace):
 
 # the test lists a stack has to be added to, and the plugin's own files no export manifest can name
 STACK_TEST_LISTS = ['REQUIRED_STACK_RULES', 'STACK_HOOKS', 'INSTALLED', 'ANSWERS', 'ANSWER_ROWS', 'STACK_DENY',
-                    'STACK_TERMS', 'FIXTURE_LOGS', 'optional_files', 'tests/test_hooks.py', 'PYTHON_ONLY', 'TS_VALUES',
+                    'STACK_TERMS', 'STACK_TERMS_CASED', 'PROSE_TERMS', 'FIXTURE_LOGS', 'optional_files', 'tests/test_hooks.py', 'PYTHON_ONLY', 'TS_VALUES',
                     'NODE_LOCKS']
 STACK_PLUGIN_FILES = ['skills/setup-project/references/stack-<name>.md', 'skills/setup-project/SKILL.md',
                       'bin/guard-dependency-manager.py', 'bin/format-changed.py', 'bin/session-context.py',

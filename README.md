@@ -171,13 +171,13 @@ Rule files in `.claude/rules/`; the last four extend the guards per repo:
 
 The guards read every file of each kind. In a protected-paths file, a fenced block counts under the latest
 `Never write` or `Ask first` heading, and a `!` line carves an exception (e.g. `.env.example`) from its own file only.
-With `Stacks: none` nothing covers lockfiles or build output until you add them.
+With `Stacks: none`, lockfiles and build output are covered only by what `/setup` or you add for this repo.
 
 ### What each answer installs
 
 **Python** is the first list plus the second, **TypeScript** the first plus the third, **Both** all three, each file
-once. **`Stacks: none`** (any other stack) gets the first list only, so nothing covers that stack's lockfiles or build
-output until you add them.
+once. **`Stacks: none`** (any other stack) gets the first list only. The plugin ships no lockfile or build-output paths for
+it: `/setup` adds your repo's own to `protected-paths.md`.
 
 #### Every repo
 
@@ -200,7 +200,7 @@ output until you add them.
 | `.github/workflows/agent-checks.yml` | CI checks for evidence and bypasses |
 
 `/setup` also adds `.claude/settings.local.json` and `.claude/.state/` to `.gitignore`, and may write decision records
-about your repo in `docs/decisions/`. An existing settings file or rule file is merged into, not overwritten.
+about your repo in `docs/decisions/`. An existing settings file or rule file is merged into or left as it is, not overwritten.
 
 #### Python adds
 
