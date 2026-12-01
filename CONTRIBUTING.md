@@ -61,7 +61,7 @@ tool. Most new rules belong in a lint rule or a hook, not in a prompt.
 ```bash
 python -m pytest tests/test_hooks.py       # hook behaviour across fixture repos
 python -m pytest tests/test_structure.py   # frontmatter, budgets, completeness, placeholder coverage, layer hygiene
-claude plugin validate ./ --strict      # expect exactly one warning: the root CLAUDE.md is guidance for working in this repo, not plugin context
+claude plugin validate ./ --strict      # must pass. Guidance for working in this repo is .claude/CLAUDE.md: at the root it is a warning
 ```
 
 Fixtures on purpose: the core fixture's command map is driven through `make`, so a core hook that secretly depends

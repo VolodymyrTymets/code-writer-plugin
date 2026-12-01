@@ -17,7 +17,7 @@ Run all three before a PR. The repo has no CI of its own.
 ```bash
 python -m pytest tests/test_hooks.py        # hook behaviour against throwaway fixture repos
 python -m pytest tests/test_structure.py    # structure guard
-claude plugin validate ./ --strict      # one warning is expected: this very file is not loaded as plugin context
+claude plugin validate ./ --strict      # must pass: keep this file under .claude/, a root CLAUDE.md is a warning
 python -m pytest tests/test_hooks.py -k "<substring>"   # a single hook test
 ```
 
