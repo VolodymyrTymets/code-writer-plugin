@@ -21,6 +21,8 @@ bigger than the ticket" in the constitution, and keeps that meaning. The hooks u
 does not. **Manual step:** copy the F4 line from `rules/core/CLAUDE.template.md` into section F of your `CLAUDE.md`.
 Rule IDs otherwise stay stable; this one is changed because it had two meanings.
 
+**The plugin has an icon.** `.claude-plugin/icon.png`.
+
 **A new plan always has a line to sign.** In the evals `/plan` sometimes wrote its own approval text instead of the
 empty `Approved-by:` line, when it had not read its template. A `Write` that creates a plan without that line, or a
 signature, is now refused (F4). **Set-up repos:** an agent that writes plans in another shape must add the line. This
