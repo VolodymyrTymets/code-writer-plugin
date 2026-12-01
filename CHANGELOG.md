@@ -16,6 +16,10 @@ plan copied from the old template and never signed was not gated; it is now.
 before the first write to code, also for a signed plan, unless the conversation already holds a PASS for the plan as
 it is.
 
+**An agent can no longer sign a plan unseen.** A write that adds an `Approved-by:` line to a plan now asks the person,
+also in `/feature`'s approval step, and is refused where nobody can be asked. It asks rather than blocks so that
+`/feature` can still record an approval. A script, a copy or a move can still place a signature (see the README).
+
 **The plan gate covers any ticket that has a plan.** It read only tickets shaped like `APP-1`, so a branch such as
 `feat/T8-evals` was never gated. It now matches the branch name against the plan folders that have a digit in their
 name. **Set-up repos:** an unsigned plan on such a branch starts to block.

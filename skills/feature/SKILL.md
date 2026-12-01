@@ -38,6 +38,9 @@ On approval, write the signature into the plan file, which is what unblocks the 
 Approved-by: <name> · <YYYY-MM-DD>
 ```
 
+Use the edit or write tool. The `guard-plan-approval` hook asks the person to confirm that write, because a signature
+is theirs. If they refuse, or nobody can be asked, do not sign another way: ask them to add the line themselves.
+
 ## Stage 3 — Analyze gate, in a fresh context
 
 Invoke `/analyze` with the plan path. It **is** a fork — `context: fork` with a read-only gate agent is in its own
