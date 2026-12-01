@@ -21,13 +21,14 @@ bigger than the ticket" in the constitution, and keeps that meaning. The hooks u
 does not. **Manual step:** copy the F4 line from `rules/core/CLAUDE.template.md` into section F of your `CLAUDE.md`.
 Rule IDs otherwise stay stable; this one is changed because it had two meanings.
 
-**An agent can no longer sign a plan unseen.** A write that adds an `Approved-by:` line to a plan now asks the person,
-also in `/feature`'s approval step, and is refused where nobody can be asked. It asks rather than blocks so that
-`/feature` can still record an approval. A script, a copy or a move can still place a signature (see the README).
+**An agent can no longer sign a plan unseen.** An edit that adds an `Approved-by:` line to a plan, and every shell or
+MCP write to a plan, now asks the person, also in `/feature`'s approval step, and is refused where nobody can be asked. It asks rather than blocks so that
+`/feature` can still record an approval. A script, a copy, a move or a path the hook cannot follow can still place a signature (see the README).
 
 **The plan gate covers any ticket that has a plan.** It read only tickets shaped like `APP-1`, so a branch such as
 `feat/T8-evals` was never gated. It now matches the branch name against the plan folders that have a digit in their
-name. **Set-up repos:** an unsigned plan on such a branch starts to block.
+name. **Set-up repos:** an unsigned plan on such a branch starts to block. That includes a `plan.md` that is not a
+ticket's, such as `docs/v2/plan.md` on a branch `feat/api-v2-x`: sign it, or move it out of those folders.
 
 **Evals.** `claude plugin eval` now has three cases: `/plan` on a TypeScript repo and `/implement` on a TypeScript and
 on a two-stack repo. They are run by hand, see `evals/README.md`.

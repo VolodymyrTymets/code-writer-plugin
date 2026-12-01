@@ -75,14 +75,16 @@ spec and the plan itself stay writable while you wait.
 A write by the agent that adds a signature to a plan (a `plan.md` in a folder with a digit in its name, under
 `docs/features/`, `docs/feature/` or `docs/`) asks you first, on any branch. Where nobody can be asked, as with
 `claude -p`, it is refused. The edit tools are judged by what the file would hold; a shell or MCP write to a plan is
-asked about whenever it names `Approved-by`. **Accepted limit:** this does not see every way to place a signature. A
-script, a copy, a move, a `git` checkout or a command that spells the words in pieces can still do it, so check the
-signature in the PR diff.
+asked about every time, signature or not. **Accepted limit:** this does not see every way to place a signature. A
+script, a copy or move of another file over the plan, a `git` checkout, or a shell command whose path the hook cannot
+follow (held in a variable, reached with `pushd` or a second relative `cd`, or through a link made in the same command)
+can still do it, so check the signature in the PR diff.
 
 The gate knows the ticket by its plan folder: the branch name must hold the name of a folder with a `plan.md` under
 `docs/features/` (or `docs/feature/`, `docs/`), as a whole token, in any case. `feat/T8-evals` is gated by
 `docs/features/T8/plan.md`; `fix/ABC-14-x` is not gated by `ABC-1`. A folder with no digit in its name is never matched,
-and a folder named by a number alone matches only at the start of the branch name or after a `/`.
+and a folder named by a number alone matches only at the start of the branch name or after a `/`, followed by `-`,
+`_`, `/` or nothing. This holds for `docs/` itself too: an unsigned `docs/v2/plan.md` gates `feat/api-v2-x`.
 
 ## Commands
 

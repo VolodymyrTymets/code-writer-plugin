@@ -16,7 +16,6 @@ The escape is visible rather than hidden: there is no env bypass. A human writes
 into the plan itself, as ordinary text, which is durable, reviewable in the PR diff, and can say what it is
 (`Approved-by: spike, no review - APK-142`) instead of silently disabling a check.
 """
-import json
 import os
 import re
 from collections import Counter
@@ -45,9 +44,9 @@ branch = current_branch(root) or ''
 
 def named_at(folder):
     """Where the branch name holds this plan folder's name as a whole token, or None."""
-    # a bare number is a ticket only where a name starts: not the 42 of `APK-42` or `v1.42`
-    before = r'(?<![^/])' if folder.isdigit() else r'(?<![A-Za-z0-9])'
-    m = re.search(before + re.escape(folder) + r'(?![A-Za-z0-9])', branch, re.I)
+    # a bare number is a ticket only as the start of a name: not the 42 of `APK-42` or `v1.42`, nor the 1 of `1.2.0`
+    before, after = (r'(?<![^/])', r'(?![^-_/])') if folder.isdigit() else (r'(?<![A-Za-z0-9])', r'(?![A-Za-z0-9])')
+    m = re.search(before + re.escape(folder) + after, branch, re.I)
     return m.start() if m else None
 
 
@@ -100,12 +99,13 @@ def signatures(text):
 
 
 def signs(rel):
-    """Does this call put a new signature into the plan `rel`? The edit tools say what the file will hold, so the two
-    readings are compared. A shell or MCP write does not, so naming the signature line is enough to ask.
+    """Could this call put a new signature into the plan `rel`? The edit tools say what the file will hold, so the two
+    readings are compared. A shell or MCP write does not, and the plan template already holds `Approved-by:`, so a name
+    can be filled in without the words appearing: every such write to a plan is asked about.
     """
     tool, tool_input = p.get('tool_name') or '', p.get('tool_input') or {}
     if tool == 'Bash' or tool.startswith('mcp__'):
-        return 'approved-by' in json.dumps(tool_input).lower()
+        return True
     try:
         with open(os.path.join(root, rel), encoding='utf-8', errors='replace') as fh:
             before = fh.read()
@@ -115,7 +115,10 @@ def signs(rel):
         after = str(tool_input.get('content') or '')
     else:
         after = before
-        for e in tool_input.get('edits') or [tool_input]:
+        changes = tool_input.get('edits') or [tool_input]
+        for e in changes if isinstance(changes, list) else []:
+            if not isinstance(e, dict):
+                continue
             old, new = str(e.get('old_string') or ''), str(e.get('new_string') or '')
             if old in after:
                 after = after.replace(old, new, -1 if e.get('replace_all') else 1)
@@ -129,8 +132,11 @@ def signs(rel):
 code = next((rel for rel in targets if is_code_file(rel) and not re.match(r'(docs|\.claude)/', rel)), None)
 if code:
     require_signature(code)      # first: a block must not be softened to a question
-signed = next((rel for rel in targets if PLAN_PATH.fullmatch(rel) and signs(rel)), None)
+# judged where the file really is, so that a link to a plan is the plan
+real_root = os.path.realpath(root)
+real = (rel_from_root(real_root, os.path.realpath(os.path.join(real_root, rel))) for rel in targets)
+signed = next((rel for rel in real if rel and PLAN_PATH.fullmatch(rel) and signs(rel)), None)
 if signed:
-    ask(f'This write signs the plan "{signed}" (rule F4). A signature is your approval of that plan: confirm only if '
-        'you give it.')
+    ask(f'This write can sign the plan "{signed}" (rule F4). A signature is your approval of that plan: confirm only if '
+        'you approve it, or if the change adds no signature.')
 allow()
