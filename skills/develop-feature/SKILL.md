@@ -11,8 +11,8 @@ You are the orchestrator. Work **one requirement at a time**, and never move to 
 ## Phase 0 — Preconditions
 
 1. A plan exists at `docs/features/<TICKET>/plan.md`. If not, run `/plan` first and stop for go-ahead.
-2. The plan passed `/analyze`. If not, run it now, passing the plan path — it runs forked and read-only, so it sees only what the plan file says. **A BLOCK verdict stops you here.**
-3. The plan carries `Approved-by:`. If not, stop and get approval — the `guard-plan-approval` hook blocks every write to code until it does, so starting anyway only burns a turn.
+2. **Run `/analyze` now, passing the plan path, before the first write to code — also when the plan is signed.** A signature is a person's approval, not a gate verdict, and nothing on disk records that a plan ever passed. Skip it only if this conversation already holds a PASS verdict for the plan as it is now. It runs forked and read-only, so it sees only what the plan file says. **A BLOCK verdict stops you here.**
+3. The plan carries a line of its own starting `Approved-by:` and signed with a name (not in a comment or a code block, and not a placeholder such as `<name>` or `TBD`). If not, stop and get approval — the `guard-plan-approval` hook blocks every write to code until it does, so starting anyway only burns a turn.
 4. You are on a feature branch: `git switch -c feat/<TICKET>-<slug>` (rule A1 — the hook will block you on a protected branch).
 5. Dependencies installed, correct runtime version (the session briefing tells you).
 
@@ -29,10 +29,12 @@ For each requirement in plan order:
 
 | Check | How | On failure |
 |-------|-----|-----------|
-| lint | the repo lint command | fix, re-run — never disable the rule |
+| static checks | the `lint` row, plus `typecheck` and `format` where the command map has them | fix, re-run — never disable the rule |
 | tests | `@test-runner` with the affected scope | fix the code; if the test was wrong, say why in the PR |
 | **execute** | call the endpoint / open the page / launch the screen (see @references/gates.md per stack) | fix, re-run |
 | scope | `git diff --stat` — does the diff match requirement N only? | revert the extras |
+
+Where the map has labelled rows such as `lint (<label>)`, also run the ones that cover the files you edited.
 
 Record the real command output as you go; you need it for the evidence block, and the Stop hook will hold you until it exists.
 
@@ -57,7 +59,7 @@ Two failed attempts at the same problem = stop and report (rule F2). State what 
 
 ## Definition of done
 - [ ] Every requirement implemented, gated and committed separately
-- [ ] Lint, affected tests green — none of them weakened
+- [ ] Every check in the command map and the affected tests green — none of them weakened
 - [ ] Change **executed** with captured evidence for each requirement
 - [ ] Docs updated in this PR
 - [ ] `review-pr` run and its findings addressed

@@ -18,6 +18,7 @@ to `.claude/rules/`, `docs/`, or a skill and leave a pointer.
 
 `lint` is the static check: when the map holds a real command it is a B1 gate. `none` means the repo has no such task (never invent one). A repo that runs a type checker or a formatter check may add a `typecheck` or `format` row: each is then a gate too.
 
+Stacks: {{STACKS}}
 Dependency manager: **{{DEPENDENCY_MANAGER}}**. Runtime pinned by **{{RUNTIME_VERSION_FILE}}**: **{{RUNTIME_VERSION}}**.
 
 - **T1** Run tasks through the commands above. Never invent a script name, never `cd` and guess.
@@ -31,7 +32,7 @@ Dependency manager: **{{DEPENDENCY_MANAGER}}**. Runtime pinned by **{{RUNTIME_VE
 - **A2** Never `git push --force` to a shared branch; `--force-with-lease` on your own branch only.
 - **A3** Never rewrite history that is already pushed and reviewed.
 - **A4** One PR = one requirement. Open it as a **draft**. A human marks it ready. You never mark ready, never approve, never merge.
-- **A5** Conventional Commits, imperative mood, ticket ID in the subject. No "AI generated" notes, no emoji.
+- **A5** Conventional Commits, imperative mood, ticket ID in the subject (a `chore:` may have none). No "AI generated" notes, no emoji.
 - **A6** Never commit secrets, `.env*`, tokens, keystores, provisioning profiles or client data.
 - **A7** The PR body uses the template: what changed, why, how it was verified (commands + output), what is NOT covered.
 
@@ -47,7 +48,7 @@ Dependency manager: **{{DEPENDENCY_MANAGER}}**. Runtime pinned by **{{RUNTIME_VE
 
 - **C1** Change only what the requirement needs. No opportunistic refactors, renames, formatting sweeps or version bumps in a feature PR — propose them separately.
 - **C2** Never add a runtime dependency without explicit approval. Prefer what the repo already has.
-- **C3** Never edit generated, vendored or native build artefacts — see `.claude/rules/protected-paths.md`.
+- **C3** Never edit generated, vendored or native build artefacts — see `.claude/rules/protected-paths*.md`.
 - **C4** Never run a destructive or irreversible command (`rm -rf`, force push, deploy, publish, copying to a device or server) without explicit human confirmation in the same message.
 - **C5** Never touch production. Local and staging only, no production hosts or credentials.
 
@@ -57,9 +58,9 @@ Dependency manager: **{{DEPENDENCY_MANAGER}}**. Runtime pinned by **{{RUNTIME_VE
 - **D2** This repo's conventions outrank generic best practice. When they conflict, follow the repo and raise the conflict.
 - **D3** No escape hatch out of the type system in new code — no untyped catch-alls, no unchecked casts, no non-null assertions without a `WHY:` comment.
 - **D4** Never invent an API. Verify library APIs with Context7 or the installed source; verify business rules in `docs/` or by asking.
-- **D5** Errors are never swallowed. No empty `catch`, no silent `return null`.
+- **D5** Errors are never swallowed. No empty error handler, no empty value returned in place of an error.
 - **D6** Comments explain *why*. No commented-out code. No `TODO` without a ticket ID.
-- **D7** No hardcoded user-facing strings — i18n keys only.{{I18N_NOTE}}
+- **D7** Where the repo has i18n, no hardcoded user-facing strings: use its keys.{{I18N_NOTE}} Without i18n, write strings as the surrounding code does; do not add i18n unasked.
 - **D8** No secrets, tokens, PII or full request bodies in logs.
 
 ## E. Documentation
@@ -72,6 +73,7 @@ Dependency manager: **{{DEPENDENCY_MANAGER}}**. Runtime pinned by **{{RUNTIME_VE
 - **F1** When planning, ask only genuine gaps you cannot resolve from code or docs — max two rounds — then proceed and state your assumptions.
 - **F2** Escalate to a human when: acceptance criteria conflict with this constitution; a security or auth decision is involved; client data or credentials are involved; the work crosses an architectural boundary or looks like more than a day.
 - **F3** State uncertainty plainly. "I am not sure" beats a confident guess.
+- **F4** Code for a ticket with a plan is written only after a human signs its plan (`Approved-by:`). Never sign for them unasked.
 
 ## G. Data confidentiality (never relaxed)
 
@@ -87,7 +89,7 @@ Dependency manager: **{{DEPENDENCY_MANAGER}}**. Runtime pinned by **{{RUNTIME_VE
 - Domain terms: @docs/DOMAIN_GLOSSARY.md
 - Settled decisions: `docs/decisions/`
 - Agent tooling & MCP policy: @docs/AGENT_TOOLING.md
-- How to run things: @docs/RUNBOOK.md
+- How to run things and what goes wrong: `docs/RUNBOOK.md` — read it when a command or the environment fails
 - Workflow: `/plan` → `/analyze` → `/implement` → `/review-pr`. The draft PR is the last stage of `/implement`, not a separate command.
 
 <!-- PROJECT-SPECIFIC RULES: add below this line, keep each one short and say why. -->

@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -32,6 +33,43 @@ def read_payload() -> dict:
 
 def project_dir(payload: dict | None = None) -> str:
     return os.environ.get('CLAUDE_PROJECT_DIR') or (payload or {}).get('cwd') or os.getcwd()
+
+
+def folders_below(root: str):
+    """The folders up to two levels under `root`, level by level and each level sorted, skipping dependency and
+    hidden ones: where a repo keeps its separate apps.
+    """
+    level = [os.path.realpath(root)]
+    for _ in range(2):
+        found = []
+        for d in level:
+            try:
+                with os.scandir(d) as entries:
+                    found += [e.path for e in entries if e.is_dir(follow_symlinks=False)
+                              and not e.name.startswith('.') and e.name not in ('node_modules', 'venv', 'env')]
+            except OSError:
+                pass
+        level = sorted(found)
+        yield from level
+
+
+# ---------- reading Markdown as a reader sees it ----------
+
+# a fence closes on a run of its own character at least as long as the opening one. A backtick fence has no backtick
+# after it on its line: that is a code span at the start of a sentence
+FENCED = re.compile(r'^[ \t]*(`{3,}(?=[^`\n]*$)|~{3,}).*?(?:^[ \t]*\1[`~]*[ \t]*$|\Z)', re.M | re.S)
+# within one line: a stray backtick must not hide what follows it
+CODE_SPAN = re.compile(r'(`+)(?:(?!\1)[^\n])+?\1')
+_COMMENT = re.compile(r'<!--.*?(?:-->|\Z)', re.S)
+
+
+def prose(text: str) -> str:
+    """The Markdown without fenced blocks, code spans and HTML comments, one that is never closed running to the
+    end. Line breaks stay, so nothing on two lines ends up joined. Code goes first: a marker shown in it is no marker.
+    """
+    for rx in (FENCED, CODE_SPAN, _COMMENT):
+        text = rx.sub(lambda m: '\n' * m.group().count('\n') or ' ', text)
+    return text
 
 
 def block(rule: str, message: str, alternative: str | None = None) -> None:
@@ -93,6 +131,121 @@ def verifiable_segments(command: str = '') -> list:
 
 _ASSIGN = re.compile(r'[A-Za-z_]\w*=')
 _WRAPPER = re.compile(r'(sudo|command|time|nice|exec|env)')
+
+
+# ---------- text that only mentions a command ----------
+# The command guards match command text. These two helpers take out text that cannot run, and nothing else:
+# whatever they do not fully understand is left exactly as it was, so it stays blocked.
+
+# programs that only print or search what they are given, and the options that make two of them do more
+_ONLY_READ = {'echo', 'printf', 'grep', 'egrep', 'fgrep', 'rg', 'head', 'tail', 'wc', 'cat', 'cd'}
+_ACTS = {'printf': ('-v',), 'rg': ('--pre', '--hostname-bin')}
+
+
+def only_mentions(line: str = '') -> bool:
+    """True when nothing on the line can run what it mentions. Whatever is not understood here is False."""
+    # more lines (a heredoc), command substitution and $'...' quoting are not parsed, so they are not trusted
+    if re.search(r'[\n\r`]|\$[\'"({\[]', line):
+        return False
+    lexer = shlex.shlex(line, posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    lexer.commenters = ''   # shlex would also start a comment inside a word, where the shell does not
+    try:
+        tokens = list(lexer)
+    except ValueError:      # an unbalanced quote
+        return False
+    program, i = None, 0
+    while i < len(tokens):
+        t = tokens[i]
+        if t in (';', '&&', '||', '|'):
+            program = None
+        elif re.fullmatch(r'[();<>|&]+', t):
+            # the one redirection allowed throws output away or joins the two output streams
+            target = tokens[i + 1] if i + 1 < len(tokens) else ''
+            if not (t in ('>', '>>', '&>') and target == '/dev/null' or t == '>&' and target in ('1', '2')):
+                return False
+            i += 1
+        elif program is None:
+            if t not in _ONLY_READ:
+                return False
+            program = t
+        elif t.startswith(_ACTS.get(program, ())):
+            return False
+        i += 1
+    return bool(tokens)
+
+
+_SHELL = re.compile(r'''(?P<space>[ \t]+)|(?P<comment>\#[^\n]*)|(?P<redirect>&>>?|[<>]+[&|]?|[()]+)|(?P<end>[;&|\n]+)'''
+                    r'''|(?P<word>(?:'[^']*'|"(?:\\.|[^"\\])*"|\\.|[^\s;&|<>()'"\\])+)''', re.S)
+# a double-quoted or escaped chunk is kept, a single-quoted one is dropped: nothing runs inside it
+_SINGLE_QUOTED = re.compile(r'''("(?:\\.|[^"\\])*"|\\.)|'[^']*\'''', re.S)
+# per program: the subcommands that take prose, and the options whose next word is that prose. A short option
+# cluster lists only value-less letters before the `m`, so `-Fm` (a file called m) is not mistaken for it.
+_MESSAGE_OPTIONS = {
+    ('git', 'commit'): r'-[aeinopqsv]*m|--message',
+    ('git', 'tag'): r'-[afs]*m|--message',
+    ('gh', 'pr'): r'-t|-b|--title|--body',
+    ('gh', 'issue'): r'-t|-b|--title|--body',
+}
+# after one of these, the next word is its value, even when it looks like a message option
+_TAKES_VALUE = {'-F', '--file', '-t', '--template', '-C', '-c', '--author', '--date'}
+
+
+def _message_spans(words: list) -> list:
+    """The (start, end) of each message in one command, given its [(start, end, text)] words."""
+    text = [w[2] for w in words]
+    if text[:1] == ['git']:
+        at = 1
+        while text[at:at + 1] in (['-C'], ['-c']):
+            at += 2
+    else:
+        at = 1
+    options = _MESSAGE_OPTIONS.get((text[0], text[at])) if len(text) > at else None
+    spans, i = [], at + 1
+    while options and i < len(words) and text[i] != '--':
+        start, end, word = words[i]
+        inline = re.match(r'(--(?:message|title|body)=)', word)
+        if inline and re.fullmatch(options, inline.group(1)[:-1]):
+            spans.append((start + len(inline.group(1)), end))
+        elif re.fullmatch(options, word) and i + 1 < len(words) and not (text[0] == 'git' and text[i - 1] in _TAKES_VALUE):
+            spans.append(words[i + 1][:2])
+            i += 1
+        i += 1
+    return spans
+
+
+def without_messages(line: str = '') -> str:
+    """The line with each commit, tag, pull request and issue message replaced by `MSG`.
+
+    A message is data, so what it mentions is not a command. The line comes back untouched when it holds
+    anything that could make the reading wrong: a heredoc, command substitution, or an unbalanced quote.
+    """
+    line = str(line or '')
+    if re.search(r'<<|\r|\\\n|\$[\'"{\[]', line):
+        return line
+    spans, words, at, redirected = [], [], 0, False
+    while at < len(line):
+        m = _SHELL.match(line, at)
+        if not m:
+            return line
+        # from a redirection to the end of its command a word may be a file name rather than an argument, so
+        # nothing after it is read as a message. A `(` that opens a subshell is not one.
+        if m.lastgroup == 'redirect':
+            redirected = redirected or bool(words) or bool(m.group().strip('('))
+        elif m.lastgroup == 'word':
+            if re.search(r'`|\$\(', _SINGLE_QUOTED.sub(lambda q: q.group(1) or '', m.group())):
+                return line
+            if not redirected:
+                words.append((m.start(), m.end(), m.group()))
+        elif m.lastgroup == 'end':
+            spans += _message_spans(words) if words else []
+            words, redirected = [], False
+        at = m.end()
+    if words:
+        spans += _message_spans(words)
+    for start, end in reversed(spans):
+        line = line[:start] + 'MSG' + line[end:]
+    return line
 
 
 def command_tokens(segment: str = '') -> list:
@@ -199,50 +352,91 @@ def matches_any(rel_path: str, globs: list) -> bool:
     return any(not g.startswith('!') and hit(g) for g in globs)
 
 
-def rule_file(root: str, name: str):
-    """Read a rules file from the project first, then fall back to the plugin's own copy."""
-    # The project copy wins. The plugin's rules/ is an inert two-layer library (core/ + stack-python/)
-    # that /setup copies from, so it is only a fallback for a repo that has not been set up yet.
-    plugin = os.environ.get('CLAUDE_PLUGIN_ROOT')
-    candidates = [os.path.join(root, '.claude', 'rules', name)]
-    if plugin:
-        candidates += [os.path.join(plugin, 'rules', 'core', name),
-                       os.path.join(plugin, 'rules', 'stack-python', name)]
-    for f in candidates:
-        if os.path.exists(f):
-            with open(f, encoding='utf-8') as fh:
-                return fh.read()
-    return None
-
-
-def protected_path_lists(root: str) -> dict:
-    """Parse the two fenced glob lists out of rules/protected-paths.md."""
-    md = rule_file(root, 'protected-paths.md')
-    if not md:
-        return {'never': [], 'ask': []}
-    blocks = []
-    for m in re.finditer(r'```([\s\S]*?)```', md):
-        lines = [ln.strip() for ln in m.group(1).split('\n')]
-        blocks.append([ln for ln in lines if ln and not ln.startswith('#')])
-    return {'never': blocks[0] if len(blocks) > 0 else [], 'ask': blocks[1] if len(blocks) > 1 else []}
-
-
-def extra_command_patterns(root: str, name: str) -> list:
-    """Extra patterns a project or a stack pack drops in, one regex per line, `#` for comments:
-    .claude/rules/destructive-commands.txt - ecosystem-specific commands (device copies, publishes)
-    that guard-destructive should also treat as destructive.
+def rule_files(root: str, stem: str, ext: str) -> list:
+    """The project's rule files of one kind: `<stem>.<ext>` and any `<stem>.<label>.<ext>` beside it.
+    Each writer owns its own file, so two of them never append to the same one.
     """
-    f = os.path.join(root, '.claude', 'rules', name)
-    if not os.path.exists(f):
+    folder = os.path.join(root, '.claude', 'rules')
+    name = re.compile(rf'{re.escape(stem)}(\.[\w-]+)?\.{re.escape(ext)}')
+    try:
+        found = sorted(os.listdir(folder))
+    except OSError:
         return []
+    paths = [os.path.join(folder, f) for f in found if name.fullmatch(f)]
+    return [p for p in paths if os.path.isfile(p)]  # not a directory or a dangling link
+
+
+def read_text(path: str) -> str:
+    """A rule file's text. It never raises: a guard that crashes blocks nothing, so one bad file must not
+    take the other files and the built-in checks down with it.
+    """
+    try:
+        with open(path, encoding='utf-8-sig', errors='replace') as fh:
+            return fh.read()
+    except OSError:
+        return ''
+
+
+def parse_path_lists(md: str) -> dict:
+    """Sort the fenced glob blocks of one protected-paths file into never-write and ask-first.
+
+    A block belongs to the latest heading, of any level, that starts "Never write" or "Ask first". A block
+    above the first such heading is read by position: the first is never-write, the second ask-first.
+    """
+    lists = {'never': [], 'ask': []}
+    heading = block = None
+    position = 0
+    for line in (ln.strip() for ln in md.split('\n')):
+        if line.startswith('```'):
+            if block is None:
+                block = []
+                continue
+            kind = heading or {0: 'never', 1: 'ask'}.get(position)
+            if kind:
+                lists[kind].extend(block)
+            position += 1
+            block = None
+        elif block is not None:
+            if line and not line.startswith('#'):
+                block.append(line)
+        else:
+            m = re.match(r'#{1,6}\s+(never write|ask first)\b', line, re.I)
+            if m:
+                heading = 'never' if m.group(1).lower().startswith('never') else 'ask'
+    return lists
+
+
+def protected_path_lists(root: str) -> list:
+    """One {'never', 'ask'} pair per protected-paths file, kept apart so a `!` exception stays in its file.
+
+    The project's files win. The plugin's rules/ is an inert library that /setup copies from, so it is only
+    a fallback, all layers together, for a repo that has not been set up yet.
+    """
+    files = rule_files(root, 'protected-paths', 'md')
+    plugin = os.environ.get('CLAUDE_PLUGIN_ROOT')
+    if not files and plugin:
+        library = os.path.join(plugin, 'rules')
+        try:
+            layers = sorted(os.listdir(library))
+        except OSError:
+            layers = []
+        files = [f for f in (os.path.join(library, d, 'protected-paths.md') for d in layers) if os.path.exists(f)]
+    return [parse_path_lists(read_text(f)) for f in files]
+
+
+def extra_command_patterns(root: str, stem: str) -> list:
+    """Extra (file name, regex) pairs a project or a stack pack drops in, one regex per line, `#` for
+    comments: .claude/rules/destructive-commands.txt and destructive-commands.<label>.txt - commands
+    (device copies, publishes) that guard-destructive should also treat as destructive.
+    """
     out = []
-    with open(f, encoding='utf-8') as fh:
-        for line in fh.read().split('\n'):
+    for f in rule_files(root, stem, 'txt'):
+        for line in read_text(f).split('\n'):
             line = line.strip()
             if not line or line.startswith('#'):
                 continue
             try:
-                out.append(re.compile(line, re.I))
+                out.append((os.path.basename(f), re.compile(line, re.I)))
             except re.error:
                 pass
     return out
@@ -318,44 +512,140 @@ _QUOTE_ENDS = re.compile(r'^["\']|["\']$')
 _INPLACE_FLAG = re.compile(r'-[A-Za-z]*i')
 
 
+# a whole word that starts with the home folder: "$HOME/x", "$HOME"/x, ${HOME}/x, $HOME/x or ~/x. The rest must be
+# literal, so a second variable, a glob or a quote leaves the word as it was.
+_REST = r'''(?:/[^\s"'$`\\|;&<>*?\[{]*)'''
+_HOME_WORD = re.compile(rf'''(?<![^\s>])(?:"\$(?:HOME|\{{HOME\}})(?:({_REST}?)"|"({_REST}?))'''
+                        rf'''|(?:\$(?:HOME|\{{HOME\}})|~)({_REST}?))(?![^\s;|&<>)])''')
+
+
+def expand_home(segment: str, command: str) -> str:
+    """The segment with its home-folder words written out, as the shell would. Nothing else is expanded: when the
+    value cannot be known for certain the word stays, and a path with a `$` in it is judged as written.
+    """
+    home = os.environ.get('HOME', '')
+    # a command that names HOME other than to read it may have moved it
+    if not re.fullmatch(r'/[\w./-]*', home) or re.search(r'(?<![$\w{])HOME\b', command):
+        return segment
+
+    def written_out(m):
+        if segment[:m.start()].count("'") % 2:   # inside single quotes it is literal text
+            return m.group()
+        return home + next((g for g in m.groups() if g is not None), '')
+
+    return _HOME_WORD.sub(written_out, segment)
+
+
+def _joined(cwd: str, f: str) -> str:
+    if not f or f.startswith('/') or not cwd:
+        return f
+    return re.sub(r'/+$', '', cwd) + '/' + f
+
+
+def _program_writes(words: list):
+    """(program, the paths it writes) for one command's words. For `cd` the path is where it goes."""
+    i = 0
+    while i < len(words) and _ASSIGN.match(words[i]):
+        i += 1
+    if _WRAPPER.fullmatch(words[i] if i < len(words) else ''):
+        i += 1
+    prog = (words[i] if i < len(words) else '').split('/')[-1]
+    rest = words[i + 1:]
+    operands = [a for a in rest if not a.startswith('-')]
+    if prog == 'cd':
+        return prog, operands[:1]
+    if prog == 'tee':
+        return prog, operands
+    if re.fullmatch(r'cp|mv|install|rsync', prog) and len(operands) >= 2:
+        return prog, operands[-1:]
+    if re.fullmatch(r'sed|perl|ruby|gsed', prog) and any(_INPLACE_FLAG.match(a) for a in rest):
+        return prog, operands[1:]
+    return prog, []
+
+
+def _word_value(raw: str, command: str) -> str:
+    """One shell word as the program receives it: quotes and escapes removed, the home folder written out."""
+    # spaces are masked so that a path with one still reads as a single word
+    if not re.search(r'["\']', raw):
+        raw = raw.replace('\\ ', ' ')   # unquoted, `\ ` is a space; inside quotes the backslash is part of the name
+    masked = expand_home(raw.replace(' ', '\0'), command)
+    try:
+        return ''.join(shlex.split(masked)).replace('\0', ' ')
+    except ValueError:
+        return raw
+
+
+def _whole_word_targets(command: str) -> list:
+    """The write targets read word by word, so that a quoted or escaped path stays one path. Heredoc bodies are
+    data and are stepped over. An unbalanced quote ends the reading: what was found until then stands.
+    """
+    command = command.replace('\\\n', '')
+    out, words, heredocs = [], [], []
+    cwd, redirect, at = '', '', 0     # redirect: the operator whose word comes next
+    while True:
+        m = _SHELL.match(command, at)
+        kind = m.lastgroup if m else 'end'
+        if kind == 'word':
+            word = _word_value(m.group(), command)
+            if redirect == '<<':
+                if word != '-':       # `<<- END`
+                    heredocs.append(word.lstrip('-'))
+                    redirect = ''
+            elif redirect:
+                # `>&2` and `>&-` move a stream, they write no file
+                if '>' in redirect and not (redirect.endswith('&') and re.fullmatch(r'\d+|-', word)):
+                    out.append(_joined(cwd, word))
+                redirect = ''
+            elif not (m.group().isdigit() and command[m.end():m.end() + 1] in ('<', '>')):   # not the 2 of `2>`
+                words.append(word)
+        elif kind == 'redirect' and not set('()') & set(m.group()):
+            redirect = m.group()
+        elif kind in ('end', 'redirect'):   # a parenthesis also ends a command
+            prog, paths = _program_writes(words)
+            if prog == 'cd':
+                cwd = paths[0] if paths else ''
+            else:
+                out.extend(_joined(cwd, f) for f in paths)
+            words, redirect = [], ''
+            if m and heredocs and '\n' in m.group():
+                at = m.start() + m.group().index('\n') + 1
+                while heredocs and at < len(command):
+                    end = command.find('\n', at)
+                    end = len(command) if end < 0 else end
+                    if command[at:end].lstrip('\t') == heredocs[0]:
+                        heredocs.pop(0)
+                    at = end + 1
+                continue
+        if not m:
+            return out
+        at = m.end()
+
+
 def bash_write_targets(command: str = '') -> list:
     """The paths a shell command is about to write. Deliberately not exhaustive, and it cannot be: a script
     can write a file any way it likes. It covers the forms an agent actually reaches for - a redirection,
     `tee`, an in-place editor, a copy or a move - so that the protected-path rule is not simply absent from
     the shell (review A5). `cd x && ...` is followed, because in a monorepo that is how the agent gets to
     the file. Anything subtler stays a matter for review, and the README says so.
+
+    Two readings are joined. The first splits the raw text, which also catches what sits in a string or a
+    heredoc. The second reads whole words, which catches quoted and escaped paths. Neither removes a path
+    the other found.
     """
     out: list = []
     cwd = ''
-
-    def at(f):
-        if not f or f.startswith('/') or not cwd:
-            return f
-        return re.sub(r'/+$', '', cwd) + '/' + f
-
     for seg in segments(command):
+        seg = expand_home(seg, command)
         # `> file` and `>> file`, but not `2>&1` or `>&2`
         for m in _REDIRECT.finditer(seg):
-            out.append(at(m.group(2)))
-        raw = [_QUOTE_ENDS.sub('', a) for a in seg.strip().split()]
-        i = 0
-        while i < len(raw) and _ASSIGN.match(raw[i]):
-            i += 1
-        if _WRAPPER.fullmatch(raw[i] if i < len(raw) else ''):
-            i += 1
-        prog = (raw[i] if i < len(raw) else '').split('/')[-1]
-        rest = raw[i + 1:]
-        operands = [a for a in rest if not a.startswith('-')]
+            out.append(_joined(cwd, m.group(2)))
+        prog, paths = _program_writes([_QUOTE_ENDS.sub('', a) for a in seg.strip().split()])
         if prog == 'cd':
-            cwd = operands[0] if operands else ''
-            continue
-        if prog == 'tee':
-            out.extend(at(o) for o in operands)
-        elif re.fullmatch(r'cp|mv|install|rsync', prog) and len(operands) >= 2:
-            out.append(at(operands[-1]))
-        elif re.fullmatch(r'sed|perl|ruby|gsed', prog) and any(_INPLACE_FLAG.match(a) for a in rest):
-            out.extend(at(o) for o in operands[1:])
-    return [x for x in out if x]
+            cwd = paths[0] if paths else ''
+        else:
+            out.extend(_joined(cwd, f) for f in paths)
+    out.extend(_whole_word_targets(str(command or '')))
+    return list(dict.fromkeys(x for x in out if x))
 
 
 # The built-in tools that write a file. Unlike the MCP side this set is finite and known, so it is listed
@@ -402,9 +692,27 @@ def command_map(root: str) -> dict:
     return out
 
 
+_GATE_PATHS = re.compile(r'^(?:[-*][ \t]+)?gate paths \(([\w-]+)\):(.*)$', re.I | re.M)
+
+
+def gate_paths(root: str) -> dict:
+    """The repo's own ``Gate paths (label): `glob` `glob` `` lines in CLAUDE.md, as {label: globs}.
+
+    A command-map row named `<task> (label)` is then required when a file matching its label's globs was edited.
+    No line, no change: the globs are the repo's statement, and this hook guesses none.
+    """
+    out: dict = {}
+    for label, rest in _GATE_PATHS.findall(read_text(os.path.join(root, 'CLAUDE.md'))):
+        globs = [g.strip() for g in re.findall(r'`([^`]+)`', rest) if '{{' not in g]
+        if globs:
+            out.setdefault(label.lower(), []).extend(globs)
+    return out
+
+
 _BUCKET_BY_TASK = [
     (re.compile(r'typecheck|type-check|types'), 'typecheck'),
-    (re.compile(r'lint|format|static analysis'), 'lint'),
+    (re.compile(r'lint|static analysis'), 'lint'),     # first, so a "lint and format" row stays lint
+    (re.compile(r'format'), 'format'),
     (re.compile(r'e2e|end-to-end|integration'), 'e2e'),
     (re.compile(r'test'), 'test'),
     (re.compile(r'build|compile|bundle'), 'build'),
@@ -412,17 +720,20 @@ _BUCKET_BY_TASK = [
 ]
 
 
-def verification_needles(root: str) -> list:
-    """Verification needles derived from the command map: [{ bucket, needle }]."""
+def command_rows(root: str) -> list:
+    """Every command-map row that is a kind of check: [{ task, bucket, needle }]."""
     out = []
     for task, cmd in command_map(root).items():
         bucket = next((b for rx, b in _BUCKET_BY_TASK if rx.search(task)), None)
-        if not bucket:
-            continue
-        needle = re.sub(r'\s+', ' ', re.sub(r'\{\{[^}]*\}\}', '', cmd)).strip()
-        if len(needle) >= 4:
-            out.append({'bucket': bucket, 'needle': needle.lower()})
+        needle = re.sub(r'\s+', ' ', re.sub(r'\{\{[^}]*\}\}', '', cmd)).strip().lower()
+        if bucket and needle:
+            out.append({'task': task, 'bucket': bucket, 'needle': needle})
     return out
+
+
+def verification_needles(root: str) -> list:
+    """The rows long enough to stand for a whole kind of check: [{ task, bucket, needle }]."""
+    return [r for r in command_rows(root) if len(r['needle']) >= 4]
 
 
 # ---------- session state (record-activity -> verify-dod) ----------
@@ -437,7 +748,7 @@ def state_file(root: str, session_id) -> str:
 
 
 def _empty_state() -> dict:
-    return {'codeEdits': [], 'docEdits': [], 'verified': {}, 'stopBlocks': 0}
+    return {'codeEdits': [], 'docEdits': [], 'verified': {}, 'rows': {}, 'stopBlocks': 0}
 
 
 def load_state(root: str, session_id) -> dict:
@@ -453,6 +764,8 @@ def load_state(root: str, session_id) -> dict:
         return _empty_state()
     for key, default in _empty_state().items():
         state.setdefault(key, default)
+    if not isinstance(state['rows'], dict):
+        state['rows'] = {}
     return state
 
 

@@ -7,8 +7,8 @@ argument-hint: "[file or feature to cover]"
 # Write tests
 
 Read `.claude/rules/testing.md` first; this skill is the procedure, that file is the law. Runner flags and
-framework helpers come from the stack testing rules installed beside it (`.claude/rules/testing-*.md`, for
-example `testing-python.md`) and from the existing tests — follow them, do not invent a second style.
+framework helpers come from the stack testing rules installed beside it (`.claude/rules/testing-*.md`) and from
+the existing tests — follow them, do not invent a second style.
 
 ## 1. Pick the level (then write one test, not three)
 
@@ -56,4 +56,4 @@ identify the cause without a debugger — assert on values, not booleans.
 - [ ] Failure path and boundaries covered, not just the happy path
 - [ ] Deterministic: no sleeps, no unseeded randomness, no order dependence
 - [ ] Test command from the command map run and green, with the real output captured
-- [ ] Nothing skipped, `.only`-ed or weakened to pass (rule B3)
+- [ ] Nothing skipped, focused or weakened to pass (rule B3)

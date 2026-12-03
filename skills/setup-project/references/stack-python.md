@@ -28,7 +28,7 @@ If the repo already has hand-written Python rules in `.claude/rules/`, **merge, 
 
 ## Step 3 — Append the stack section to the constitution
 
-Take `rules/stack-python/CLAUDE.stack-section.md` and append it to `CLAUDE.md` after the core command map.
+Take `rules/stack-python/CLAUDE.stack-section.md` and, **only if it is not already in `CLAUDE.md`**, append it to `CLAUDE.md` after the core command map.
 
 Fill the core placeholders for a Python repo:
 
@@ -41,20 +41,31 @@ Fill the core placeholders for a Python repo:
 | `{{CMD_TEST}}`, `{{CMD_TEST_AFFECTED}}` | `python -m pytest -q`, and the file-scoped form |
 | `{{CMD_BUILD}}`, `{{CMD_E2E}}` | usually `none` |
 
-There are no typecheck or format placeholders. If the repo already runs mypy or pyright, or a formatter check, add a `| typecheck | `mypy .` |` or `| format | `ruff format --check .` |` row by hand and it becomes a B1 gate; otherwise leave it out. (The opt-in `format-changed` hook does not read the map: it formats an edited file only when the repo declares a `[format]` section.)
+There are no typecheck or format placeholders. If the repo already runs mypy or pyright, or a formatter check, add a `| typecheck | `mypy .` |` or `| format | `ruff format --check .` |` row by hand and it becomes a B1 gate; otherwise leave it out. In a repo with two stacks the row carries this stack's label (`typecheck (py)`), as step 4.5 of `/setup` says. (The opt-in `format-changed` hook does not read the map: it formats an edited file only when the repo declares a `[format]` section.)
 
 Run each command once. If the lint command reports a backlog of existing findings, record the count in the command-map cell — fixing it is its own PR (rule C1).
 
+In a repo with two stacks, also put this line under the command map. It tells the definition-of-done gate which
+edited files need this stack's rows; narrow the globs where the layout allows (`services/api/**/*.py`):
+
+```text
+Gate paths (py): `**/*.py` `**/*.pyi` `**/pyproject.toml`
+```
+
 Re-check the line count afterwards: `CLAUDE.md` stays under 200 lines.
 
-## Step 4 — Extend the project-owned extension points
+## Step 4 — Install the stack's guard files
 
-- `.claude/rules/protected-paths.md` — append the entries from `templates/stack-python/protected-paths.py.md`, plus this repo's own generated or binary output (compiled UI resources, model files, stubs).
-- `.claude/rules/destructive-commands.txt` — append `templates/stack-python/destructive-commands.py.txt`, plus anything this repo can do irreversibly (copying to a device, wiping a data directory).
+Copy each only if it is not already there, and never append to `protected-paths.md` or `destructive-commands.txt`.
+A stack already installed by an earlier `/setup` (its block appended to those files) is skipped.
+
+- `rules/stack-python/protected-paths.md` to `.claude/rules/protected-paths.python.md`, plus this repo's own generated or binary output (compiled UI resources, model files, stubs) under its headings.
+- `templates/stack-python/destructive-commands.py.txt` to `.claude/rules/destructive-commands.python.txt`, plus anything this repo can do irreversibly (copying to a device, wiping a data directory).
+- Merge the `permissions.deny` entries of `templates/stack-python/permissions-deny.json` into `.claude/settings.json`: add only entries not already there and remove none. If a later run drops this stack, list these entries for the human and leave them in place.
 
 ## Step 5 — Settings and verification
 
-- Add this stack's allow/ask entries to `.claude/settings.json`: the install, lint and test commands, and `Bash(<manager> add:*)` / `Bash(pip install:*)` under `ask`. The stack layer does not touch `permissions.deny`.
+- Add this stack's allow/ask entries to `.claude/settings.json`: the install, lint and test commands, and `Bash(<manager> add:*)` / `Bash(pip install:*)` under `ask`. Change no deny rule here: this stack's are merged in step 4.
 - Confirm the hooks fire: a bare `pip install x` must be blocked (outside an active venv), and a requirements-file install inside the venv must pass.
 - `grep -r '{{' CLAUDE.md .claude/` returns nothing.
 - Run every command in the map.
@@ -63,5 +74,18 @@ Re-check the line count afterwards: `CLAUDE.md` stays under 200 lines.
 - [ ] Dependency manager, interpreter version, linter and test runner detected and confirmed
 - [ ] The three Python rule files installed (merged with any the repo already had)
 - [ ] Stack section appended and filled; `CLAUDE.md` still under 200 lines
-- [ ] `protected-paths.md` and `destructive-commands.txt` extended with this repo's real entries
+- [ ] `protected-paths.python.md` and `destructive-commands.python.txt` installed, with this repo's real entries
+- [ ] This stack's `permissions-deny.json` entries are in `permissions.deny`
 - [ ] Every command in the map verified to run (or marked `none`)
+
+## Export manifest
+
+Exactly these files are copied for `python`, each once. `.claude/rules/` gets the rule files and the two guard files under their installed names (step 4), `.claude/settings.json` gets the deny entries (step 4), `CLAUDE.md` gets the section.
+
+- `rules/stack-python/python-tooling.md`
+- `rules/stack-python/python-core.md`
+- `rules/stack-python/testing-python.md`
+- `rules/stack-python/CLAUDE.stack-section.md`
+- `rules/stack-python/protected-paths.md`
+- `templates/stack-python/destructive-commands.py.txt`
+- `templates/stack-python/permissions-deny.json`

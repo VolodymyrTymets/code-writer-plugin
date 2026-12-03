@@ -4,13 +4,13 @@
 
 - [ ] Scope matches the ticket (C1); no drive-by refactors, renames or version bumps
 - [ ] Evidence block real and complete, failure path included (B1, B2, B5)
-- [ ] No suppressed check without a human-approved `// WHY:` — type-checker ignores, linter disables, skipped or `.only` tests, bypassed pre-commit (B3)
+- [ ] No suppressed check without a human-approved `WHY:` comment — type-checker ignores, linter disables, skipped or focused tests, bypassed pre-commit (B3)
 - [ ] No secret, connection string, token or client data — **including test fixtures** (A6)
 - [ ] Docs updated in this PR (E1); no doc left contradicting the change (E2)
 - [ ] Errors handled, not swallowed (D5); no unsafe escape hatches in the type system (D3)
 - [ ] Naming matches `docs/DOMAIN_GLOSSARY.md`
 - [ ] Tests exist at the level where this change can break
-- [ ] Nothing written to a protected path (C3)
+- [ ] Nothing written to a protected path (C3): read `.claude/rules/protected-paths*.md` for the list
 - [ ] An existing pattern was followed, or an ADR explains the new one (D1)
 
 ## By kind of change

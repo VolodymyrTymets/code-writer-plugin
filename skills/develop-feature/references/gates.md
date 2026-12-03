@@ -5,8 +5,11 @@ framework. Use the commands from the command map in `CLAUDE.md` — never invent
 map entry is `none` is skipped.
 
 ```
-<lint>  →  <affected tests>  →  EXECUTE  →  scope check (git diff --stat)
+<lint, typecheck, format>  →  <affected tests>  →  EXECUTE  →  scope check (git diff --stat)
 ```
+
+A check the map has no row for is skipped too. Where it has labelled rows such as `lint (<label>)`, run the plain
+and labelled rows that cover the files you edited (see the `Gate paths` lines under the table, if there are any).
 
 ## What counts as "executed" (rule B1)
 
